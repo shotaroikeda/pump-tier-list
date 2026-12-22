@@ -476,7 +476,7 @@ select,
 }
 
 .cmp-picker {
-  flex: 1 1 220px;
+  flex: 0 1 260px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -486,6 +486,12 @@ select,
   font-size: 0.78rem;
   color: var(--muted);
   font-weight: 600;
+}
+
+.cmp-picker .search {
+  flex: none;
+  width: 100%;
+  min-width: 0;
 }
 
 .cmp-bar-row {
@@ -787,6 +793,11 @@ tbody tr:last-child td {
   }
 
   .cmp-picker {
+    flex: none;
+    width: 100%;
+  }
+
+  .cmp-picker .search {
     flex: none;
   }
 
