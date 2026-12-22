@@ -30,12 +30,6 @@
       <div id="view-charts">
         <section class="controls" aria-label="Filters and sorting">
           <div class="control-row">
-            <div class="tabs" role="tablist" aria-label="Chart mode">
-              <button type="button" class="tab active" data-mode="all">All</button>
-              <button type="button" class="tab" data-mode="singles">Singles</button>
-              <button type="button" class="tab" data-mode="doubles">Doubles</button>
-            </div>
-
             <input
               type="search"
               id="search"
@@ -59,7 +53,7 @@
             <div class="level-pills" id="level-pills" aria-label="Filter by level"></div>
             <span class="pills-hint">
               <span class="hint-desktop">Click to toggle · Shift+click for range</span>
-              <span class="hint-mobile">Tap levels to multi-select</span>
+              <span class="hint-mobile">Tap pills to toggle</span>
             </span>
           </div>
         </section>
@@ -264,6 +258,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=9"></script>
+    <script src="app.js?v=10"></script>
   </body>
 </html>

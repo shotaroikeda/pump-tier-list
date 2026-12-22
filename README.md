@@ -45,7 +45,7 @@ python3 -m http.server --directory web 8000
 ```
 
 Then open `http://localhost:8000`.
-- **Charts tab:** Independent Singles/Doubles level pills (click to toggle, **Shift+click** for range), **Hide Top 50**, and **Hide RISE** toggles. Click column headers to sort (default: **Med. Chart Pumbility**).
+- **Charts tab:** Toggle **All S** / **All D** or individual Singles/Doubles level pills (**Shift+click** for range) to show Singles, Doubles, or combined charts, plus **Hide Top 50** and **Hide RISE** toggles. Click column headers to sort (default: **Med. Chart Pumbility**).
 - **Progress tab:** Cumulative Top-50 Pumbility over time + recent plays with judgment breakdown.
 - **Compare tab:** **"You are most like `<player>`"** top 10 similar players + searchable Player A vs Player B comparison dashboard with a **Show** filter (`All`, `Both have scores`, `Only B`, `Only A`).
 - Mode, pills, filters, active tab, comparison players, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility` or `?tab=compare&p1=ME&p2=...`) so views are directly shareable.

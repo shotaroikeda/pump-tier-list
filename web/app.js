@@ -103,7 +103,7 @@ const state = {
   serverMySummary: {},
   piuscoresData: null,
   piuscoresClusterCache: null,
-  mode: "all",
+  enabled: { singles: true, doubles: true },
   levels: { singles: new Set(), doubles: new Set() },
   lastLevel: { singles: null, doubles: null },
   search: "",
@@ -211,10 +211,17 @@ function riseTag(isRise) {
   return isRise ? `<span class="rise-tag">RISE</span>` : "";
 }
 
+function getChartsMode() {
+  if (state.enabled.singles && !state.enabled.doubles) return "singles";
+  if (!state.enabled.singles && state.enabled.doubles) return "doubles";
+  return "all";
+}
+
 function getActiveSummary() {
   const summarySource = state.piuscoresData ? state.piuscoresData.summary : state.serverMySummary;
   if (!summarySource) return null;
-  return summarySource[state.mode] || summarySource.all || null;
+  const activeMode = getChartsMode();
+  return summarySource[activeMode] || summarySource.all || null;
 }
 
 function getMyChartInfo(chart) {
@@ -246,7 +253,8 @@ function renderMyBar() {
     myStatsEl.innerHTML = `<span class="muted">No personal scores loaded</span>`;
     return;
   }
-  const modeLabel = state.mode === "all" ? "All" : state.mode === "singles" ? "Singles" : "Doubles";
+  const activeMode = getChartsMode();
+  const modeLabel = activeMode === "all" ? "All" : activeMode === "singles" ? "Singles" : "Doubles";
   let srcTag = "";
   if (state.piuscoresData) {
     const prof = state.piuscoresData.profile || {};
@@ -281,7 +289,12 @@ function buildLevelPills() {
     allBtn.dataset.group = type;
     allBtn.textContent = `All ${prefix}`;
     allBtn.addEventListener("click", () => {
-      state.levels[type].clear();
+      if (state.enabled[type] && state.levels[type].size === 0) {
+        state.enabled[type] = false;
+      } else {
+        state.enabled[type] = true;
+        state.levels[type].clear();
+      }
       state.lastLevel[type] = null;
       updateActivePills();
       renderCharts();
@@ -297,6 +310,7 @@ function buildLevelPills() {
       btn.textContent = `${prefix}${lvl}`;
       btn.addEventListener("click", (ev) => {
         if (ev.shiftKey && state.lastLevel[type] != null) {
+          state.enabled[type] = true;
           const lo = Math.min(state.lastLevel[type], lvl);
           const hi = Math.max(state.lastLevel[type], lvl);
           for (const candidate of state.availableLevels[type]) {
@@ -304,12 +318,20 @@ function buildLevelPills() {
               state.levels[type].add(candidate);
             }
           }
-        } else if (state.levels[type].has(lvl)) {
+          state.lastLevel[type] = lvl;
+        } else if (state.enabled[type] && state.levels[type].has(lvl)) {
           state.levels[type].delete(lvl);
+          if (state.levels[type].size === 0) {
+            state.enabled[type] = false;
+            state.lastLevel[type] = null;
+          } else {
+            state.lastLevel[type] = lvl;
+          }
         } else {
+          state.enabled[type] = true;
           state.levels[type].add(lvl);
+          state.lastLevel[type] = lvl;
         }
-        state.lastLevel[type] = lvl;
         updateActivePills();
         renderCharts();
       });
@@ -324,12 +346,14 @@ function buildLevelPills() {
 function updateActivePills() {
   for (const group of levelPillsEl.querySelectorAll(".pill-group")) {
     const type = group.dataset.group;
-    group.hidden = state.mode !== "all" && state.mode !== type;
     for (const btn of group.querySelectorAll(".pill")) {
       if (!btn.dataset.level) {
-        btn.classList.toggle("active", state.levels[type].size === 0);
+        btn.classList.toggle("active", state.enabled[type] && state.levels[type].size === 0);
       } else {
-        btn.classList.toggle("active", state.levels[type].has(Number(btn.dataset.level)));
+        btn.classList.toggle(
+          "active",
+          state.enabled[type] && state.levels[type].has(Number(btn.dataset.level))
+        );
       }
     }
   }
@@ -355,11 +379,12 @@ function applyUrlParams() {
   }
 
   const mode = params.get("mode");
-  if (mode && VALID_MODES.has(mode)) {
-    state.mode = mode;
-    for (const btn of document.querySelectorAll("#view-charts .tab")) {
-      btn.classList.toggle("active", btn.dataset.mode === mode);
-    }
+  if (mode === "singles") {
+    state.enabled.singles = true;
+    state.enabled.doubles = false;
+  } else if (mode === "doubles") {
+    state.enabled.singles = false;
+    state.enabled.doubles = true;
   }
 
   for (const [param, type] of [
@@ -368,10 +393,16 @@ function applyUrlParams() {
   ]) {
     const raw = params.get(param);
     if (!raw) continue;
+    if (raw === "none") {
+      state.enabled[type] = false;
+      state.levels[type].clear();
+      continue;
+    }
     const allowed = new Set(state.availableLevels[type]);
     for (const part of raw.split(",")) {
       const lvl = Number(part.trim());
       if (Number.isInteger(lvl) && allowed.has(lvl)) {
+        state.enabled[type] = true;
         state.levels[type].add(lvl);
       }
     }
@@ -435,11 +466,21 @@ function syncUrlParams() {
   if (state.tab !== "charts") params.set("tab", state.tab);
 
   if (state.tab === "charts") {
-    if (state.mode !== "all") params.set("mode", state.mode);
-    const sLevels = [...state.levels.singles].sort((a, b) => a - b);
-    if (sLevels.length > 0) params.set("s", sLevels.join(","));
-    const dLevels = [...state.levels.doubles].sort((a, b) => a - b);
-    if (dLevels.length > 0) params.set("d", dLevels.join(","));
+    if (!state.enabled.singles && !state.enabled.doubles) {
+      params.set("s", "none");
+      params.set("d", "none");
+    } else {
+      const mode = getChartsMode();
+      if (mode !== "all") params.set("mode", mode);
+      if (state.enabled.singles) {
+        const sLevels = [...state.levels.singles].sort((a, b) => a - b);
+        if (sLevels.length > 0) params.set("s", sLevels.join(","));
+      }
+      if (state.enabled.doubles) {
+        const dLevels = [...state.levels.doubles].sort((a, b) => a - b);
+        if (dLevels.length > 0) params.set("d", dLevels.join(","));
+      }
+    }
     if (state.sortBy !== state.defaultSortBy) params.set("sort", state.sortBy);
     const defaultDir = state.sortBy === "song_title" ? "asc" : "desc";
     if (state.sortDir !== defaultDir) params.set("dir", state.sortDir);
@@ -492,17 +533,18 @@ function renderCharts() {
   updateActivePills();
   syncUrlParams();
 
+  const activeMode = getChartsMode();
   const query = state.search.trim().toLowerCase();
   const rows = [];
   for (const c of state.charts) {
-    if (state.mode !== "all" && c.chart_type !== state.mode) continue;
+    if (!state.enabled[c.chart_type]) continue;
     const activeSet = state.levels[c.chart_type];
     if (activeSet && activeSet.size > 0 && !activeSet.has(c.level)) continue;
     if (state.hideRise && c.is_rise) continue;
     if (query && !c.song_title.toLowerCase().includes(query)) continue;
 
     const myInfo = getMyChartInfo(c);
-    const inActivePool = myInfo.pools.includes(state.mode);
+    const inActivePool = myInfo.pools.includes(activeMode);
     if (state.hideTop50 && inActivePool) continue;
 
     rows.push({ chart: c, myInfo, inActivePool });
@@ -533,7 +575,9 @@ function renderCharts() {
     emptyMsgEl.textContent =
       state.charts.length === 0
         ? "No charts exported yet. Run the scraper and exporter:"
-        : "No charts match the current filters.";
+        : !state.enabled.singles && !state.enabled.doubles
+          ? "No levels selected. Select All S, All D, or specific levels above."
+          : "No charts match the current filters.";
     return;
   }
 
@@ -1601,16 +1645,6 @@ async function syncFromPiuscores(rawToken, includeP1, rememberToken) {
 function wireEvents() {
   for (const btn of document.querySelectorAll(".nav-tab")) {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
-  }
-
-  for (const btn of document.querySelectorAll("#view-charts .tab")) {
-    btn.addEventListener("click", () => {
-      state.mode = btn.dataset.mode;
-      for (const b of document.querySelectorAll("#view-charts .tab")) {
-        b.classList.toggle("active", b === btn);
-      }
-      renderCharts();
-    });
   }
 
   searchEl.addEventListener("input", () => {
