@@ -26,13 +26,13 @@ Full scrape (resumable; skips already completed charts):
 uv run piu-scrape
 ```
 
-Scrape only your personal Top-50 Pumbility (All / Singles / Doubles — 3 requests):
+Scrape your personal Top-50 Pumbility + full play history (`my_best_score.php` & `recently_played.php`):
 
 ```bash
 uv run piu-scrape --only-my-scores
 ```
 
-Export SQLite data (`data/piu.sqlite`) to static JSON + deduplicated title cards (`web/data/`):
+Export SQLite data (`data/piu.sqlite`) to static JSON (`charts.json`, `progress.json`, `players.json`) + deduplicated WebP thumbnails (`web/data/`):
 
 ```bash
 uv run piu-export
@@ -45,9 +45,10 @@ python3 -m http.server --directory web 8000
 ```
 
 Then open `http://localhost:8000`.
-- Click level pills to multi-select (or **Shift+click** for a range, e.g. `Lv.23` → Shift+click `Lv.25`).
-- Toggle **Hide Top 50** to find charts outside your current Top 50.
-- Mode, Singles/Doubles level pills, search, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility`) so views are directly shareable.
+- **Charts tab:** Independent Singles/Doubles level pills (click to toggle, **Shift+click** for range), **Hide Top 50**, and **Hide RISE** toggles.
+- **Progress tab:** Cumulative Top-50 Pumbility over time + recent plays with judgment breakdown.
+- **Compare tab:** K-Means **"You are most like `<player>`"** top 10 similar players + searchable Player A vs Player B comparison dashboard.
+- Mode, pills, filters, active tab, comparison players, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility` or `?tab=compare&p1=ME&p2=...`) so views are directly shareable.
 - Other players can save their `my_page/pumbility.php` HTML (`All`, `?t=s`, `?t=d`) and load it with **Import HTML** in the header (direct browser requests are blocked by `piugame.com` CORS).
 
 ## GitHub Pages

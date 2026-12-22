@@ -71,6 +71,50 @@ CREATE TABLE IF NOT EXISTS my_pumbility_entries (
     PRIMARY KEY (mode, rank)
 );
 
+CREATE TABLE IF NOT EXISTS my_profile (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    player_id TEXT,
+    updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS my_best_scores (
+    chart_key TEXT NOT NULL,
+    chart_no TEXT REFERENCES charts(chart_no),
+    song_title TEXT NOT NULL,
+    chart_type TEXT NOT NULL CHECK(chart_type IN ('singles', 'doubles')),
+    level INTEGER NOT NULL,
+    score INTEGER NOT NULL,
+    grade TEXT,
+    plate TEXT,
+    is_pass INTEGER NOT NULL,
+    chart_pumbility REAL NOT NULL,
+    played_at TEXT,
+    title_card_url TEXT,
+    updated_at TEXT,
+    PRIMARY KEY (chart_key, chart_type, level)
+);
+
+CREATE TABLE IF NOT EXISTS my_play_history (
+    played_at TEXT NOT NULL,
+    song_title TEXT NOT NULL,
+    chart_type TEXT NOT NULL CHECK(chart_type IN ('singles', 'doubles')),
+    level INTEGER NOT NULL,
+    chart_no TEXT REFERENCES charts(chart_no),
+    score INTEGER,
+    grade TEXT,
+    plate TEXT,
+    is_pass INTEGER NOT NULL,
+    chart_pumbility REAL NOT NULL,
+    perfect INTEGER,
+    great INTEGER,
+    good INTEGER,
+    bad INTEGER,
+    miss INTEGER,
+    source TEXT NOT NULL,
+    title_card_url TEXT,
+    PRIMARY KEY (played_at, song_title, chart_type, level)
+);
+
 CREATE VIEW IF NOT EXISTS v_full_scores AS
 SELECT
     s.player_id,
@@ -330,3 +374,179 @@ def replace_my_pumbility(
                 ],
             )
     return len(entries)
+
+
+def set_my_profile(conn: sqlite3.Connection, player_id: str) -> None:
+    """Persist the authenticated user's canonical player_id (e.g. INVOKER#1554)."""
+    if not player_id:
+        return
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO my_profile (id, player_id, updated_at)
+            VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                player_id = excluded.player_id,
+                updated_at = excluded.updated_at
+            """,
+            (player_id, utc_now_iso()),
+        )
+
+
+def _build_chart_lookup(conn: sqlite3.Connection) -> dict[tuple[str, str, int], str]:
+    lookup: dict[tuple[str, str, int], str] = {}
+    for row in conn.execute("SELECT chart_no, title_card_url, chart_type, level FROM charts"):
+        key = (image_filename(row["title_card_url"]), row["chart_type"], row["level"])
+        if key[0]:
+            lookup[key] = row["chart_no"]
+    return lookup
+
+
+def upsert_my_best_scores(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """Upsert personal best scores and seed dated rows into my_play_history."""
+    if not records:
+        return 0
+    now = utc_now_iso()
+    chart_lookup = _build_chart_lookup(conn)
+
+    best_rows = []
+    hist_rows = []
+    for r in records:
+        ckey = image_filename(r.get("title_card_url")) or r["song_title"].strip().lower()
+        cno = chart_lookup.get((image_filename(r.get("title_card_url")), r["chart_type"], r["level"]))
+        best_rows.append(
+            (
+                ckey,
+                cno,
+                r["song_title"],
+                r["chart_type"],
+                r["level"],
+                r["score"],
+                r.get("grade"),
+                r.get("plate"),
+                1 if r.get("is_pass") else 0,
+                float(r.get("chart_pumbility") or 0.0),
+                r.get("played_at"),
+                r.get("title_card_url"),
+                now,
+            )
+        )
+        if r.get("played_at"):
+            hist_rows.append(
+                (
+                    r["played_at"],
+                    r["song_title"],
+                    r["chart_type"],
+                    r["level"],
+                    cno,
+                    r["score"],
+                    r.get("grade"),
+                    r.get("plate"),
+                    1 if r.get("is_pass") else 0,
+                    float(r.get("chart_pumbility") or 0.0),
+                    r.get("perfect"),
+                    r.get("great"),
+                    r.get("good"),
+                    r.get("bad"),
+                    r.get("miss"),
+                    "my_best_score",
+                    r.get("title_card_url"),
+                )
+            )
+
+    with conn:
+        conn.executemany(
+            """
+            INSERT INTO my_best_scores (
+                chart_key, chart_no, song_title, chart_type, level,
+                score, grade, plate, is_pass, chart_pumbility,
+                played_at, title_card_url, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(chart_key, chart_type, level) DO UPDATE SET
+                chart_no = COALESCE(excluded.chart_no, my_best_scores.chart_no),
+                song_title = excluded.song_title,
+                score = excluded.score,
+                grade = excluded.grade,
+                plate = excluded.plate,
+                is_pass = excluded.is_pass,
+                chart_pumbility = excluded.chart_pumbility,
+                played_at = COALESCE(excluded.played_at, my_best_scores.played_at),
+                title_card_url = COALESCE(excluded.title_card_url, my_best_scores.title_card_url),
+                updated_at = excluded.updated_at
+            """,
+            best_rows,
+        )
+        if hist_rows:
+            conn.executemany(
+                """
+                INSERT INTO my_play_history (
+                    played_at, song_title, chart_type, level, chart_no,
+                    score, grade, plate, is_pass, chart_pumbility,
+                    perfect, great, good, bad, miss, source, title_card_url
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(played_at, song_title, chart_type, level) DO NOTHING
+                """,
+                hist_rows,
+            )
+    return len(best_rows)
+
+
+def upsert_my_play_history(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """Append recently played records (preserving full judgment counts)."""
+    if not records:
+        return 0
+    chart_lookup = _build_chart_lookup(conn)
+    rows = []
+    for r in records:
+        if not r.get("played_at"):
+            continue
+        cno = chart_lookup.get((image_filename(r.get("title_card_url")), r["chart_type"], r["level"]))
+        rows.append(
+            (
+                r["played_at"],
+                r["song_title"],
+                r["chart_type"],
+                r["level"],
+                cno,
+                r.get("score"),
+                r.get("grade"),
+                r.get("plate"),
+                1 if r.get("is_pass") else 0,
+                float(r.get("chart_pumbility") or 0.0),
+                r.get("perfect"),
+                r.get("great"),
+                r.get("good"),
+                r.get("bad"),
+                r.get("miss"),
+                r.get("source", "recently_played"),
+                r.get("title_card_url"),
+            )
+        )
+    if not rows:
+        return 0
+    with conn:
+        conn.executemany(
+            """
+            INSERT INTO my_play_history (
+                played_at, song_title, chart_type, level, chart_no,
+                score, grade, plate, is_pass, chart_pumbility,
+                perfect, great, good, bad, miss, source, title_card_url
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(played_at, song_title, chart_type, level) DO UPDATE SET
+                chart_no = COALESCE(excluded.chart_no, my_play_history.chart_no),
+                score = COALESCE(excluded.score, my_play_history.score),
+                grade = COALESCE(excluded.grade, my_play_history.grade),
+                plate = COALESCE(excluded.plate, my_play_history.plate),
+                is_pass = excluded.is_pass,
+                chart_pumbility = excluded.chart_pumbility,
+                perfect = COALESCE(excluded.perfect, my_play_history.perfect),
+                great = COALESCE(excluded.great, my_play_history.great),
+                good = COALESCE(excluded.good, my_play_history.good),
+                bad = COALESCE(excluded.bad, my_play_history.bad),
+                miss = COALESCE(excluded.miss, my_play_history.miss),
+                source = excluded.source,
+                title_card_url = COALESCE(excluded.title_card_url, my_play_history.title_card_url)
+            """,
+            rows,
+        )
+    return len(rows)

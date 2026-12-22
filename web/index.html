@@ -9,7 +9,7 @@
   <body>
     <header class="header">
       <div>
-        <h1>PIU Phoenix 2 — Pumbility Chart List</h1>
+        <h1>PIU Phoenix 2 — Pumbility</h1>
         <p class="subtitle" id="meta">Loading dataset...</p>
       </div>
       <div class="my-bar" id="my-bar">
@@ -26,78 +26,217 @@
     </header>
 
     <main class="container">
-      <section class="controls" aria-label="Filters and sorting">
-        <div class="control-row">
-          <div class="tabs" role="tablist" aria-label="Chart mode">
-            <button type="button" class="tab active" data-mode="all">All</button>
-            <button type="button" class="tab" data-mode="singles">Singles</button>
-            <button type="button" class="tab" data-mode="doubles">Doubles</button>
+      <nav class="app-nav" role="tablist" aria-label="Views">
+        <button type="button" class="nav-tab active" data-tab="charts">Charts</button>
+        <button type="button" class="nav-tab" data-tab="progress">Progress</button>
+        <button type="button" class="nav-tab" data-tab="compare">Compare</button>
+      </nav>
+
+      <!-- TAB 1: CHARTS -->
+      <div id="view-charts">
+        <section class="controls" aria-label="Filters and sorting">
+          <div class="control-row">
+            <div class="tabs" role="tablist" aria-label="Chart mode">
+              <button type="button" class="tab active" data-mode="all">All</button>
+              <button type="button" class="tab" data-mode="singles">Singles</button>
+              <button type="button" class="tab" data-mode="doubles">Doubles</button>
+            </div>
+
+            <input
+              type="search"
+              id="search"
+              class="search"
+              placeholder="Search song title..."
+              aria-label="Search song title"
+            />
+
+            <label class="toggle-wrap" title="Hide charts already in your Top 50 for the active mode">
+              <input type="checkbox" id="hide-top50" />
+              <span>Hide Top 50</span>
+            </label>
+
+            <label class="toggle-wrap" title="Hide Steam-Link R!SE Vol.1 exclusive songs">
+              <input type="checkbox" id="hide-rise" />
+              <span>Hide RISE</span>
+            </label>
+
+            <div class="sort-wrap">
+              <label for="sort-by">Sort:</label>
+              <select id="sort-by">
+                <option value="avg_player_pumbility">Avg Player Pumbility</option>
+                <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
+                <option value="median_chart_pumbility">Median Chart Pumbility</option>
+                <option value="my_pumbility">My Pumbility</option>
+                <option value="level">Level</option>
+              </select>
+              <button type="button" id="sort-dir" class="btn-dir" title="Toggle sort direction">
+                Desc
+              </button>
+            </div>
           </div>
 
-          <input
-            type="search"
-            id="search"
-            class="search"
-            placeholder="Search song title..."
-            aria-label="Search song title"
-          />
-
-          <label class="toggle-wrap" title="Hide charts already in your Top 50 for the active mode">
-            <input type="checkbox" id="hide-top50" />
-            <span>Hide Top 50</span>
-          </label>
-
-          <div class="sort-wrap">
-            <label for="sort-by">Sort:</label>
-            <select id="sort-by">
-              <option value="avg_player_pumbility">Avg Player Pumbility</option>
-              <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
-              <option value="median_chart_pumbility">Median Chart Pumbility</option>
-              <option value="my_pumbility">My Pumbility</option>
-              <option value="level">Level</option>
-            </select>
-            <button type="button" id="sort-dir" class="btn-dir" title="Toggle sort direction">
-              Desc
-            </button>
+          <div class="pills-row">
+            <div class="level-pills" id="level-pills" aria-label="Filter by level"></div>
+            <span class="pills-hint">
+              <span class="hint-desktop">Click to toggle · Shift+click for range</span>
+              <span class="hint-mobile">Tap levels to multi-select</span>
+            </span>
           </div>
-        </div>
+        </section>
 
-        <div class="pills-row">
-          <div class="level-pills" id="level-pills" aria-label="Filter by level"></div>
-          <span class="pills-hint">
-            <span class="hint-desktop">Click to toggle · Shift+click for range</span>
-            <span class="hint-mobile">Tap levels to multi-select</span>
-          </span>
-        </div>
-      </section>
-
-      <section id="content">
-        <div class="empty" id="empty-state" hidden>
-          <p id="empty-message">No data found yet.</p>
-          <pre><code>uv run piu-scrape
+        <section id="content">
+          <div class="empty" id="empty-state" hidden>
+            <p id="empty-message">No data found yet.</p>
+            <pre><code>uv run piu-scrape
 uv run piu-export</code></pre>
+          </div>
+
+          <div class="table-wrap" id="table-wrap" hidden>
+            <table>
+              <thead>
+                <tr>
+                  <th class="col-rank">#</th>
+                  <th class="col-song sortable" data-sort="song_title">Chart</th>
+                  <th class="col-lvl sortable" data-sort="level">Lv</th>
+                  <th class="col-num sortable" data-sort="avg_chart_pumbility">Avg Chart Pumbility</th>
+                  <th class="col-num sortable" data-sort="median_chart_pumbility">Med. Chart Pumbility</th>
+                  <th class="col-num sortable" data-sort="my_pumbility">My Pumbility</th>
+                  <th class="col-num sortable" data-sort="avg_player_pumbility">Avg Player Pumbility</th>
+                  <th class="col-num sortable" data-sort="avg_score">Avg Score</th>
+                  <th class="col-num sortable" data-sort="min_score">Top-300 Floor</th>
+                  <th class="col-num sortable" data-sort="score_count">Scores</th>
+                </tr>
+              </thead>
+              <tbody id="chart-rows"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- TAB 2: PROGRESS -->
+      <div id="view-progress" hidden>
+        <div class="empty" id="progress-empty" hidden>
+          <p id="progress-empty-msg">Loading play history...</p>
         </div>
 
-        <div class="table-wrap" id="table-wrap" hidden>
-          <table>
-            <thead>
-              <tr>
-                <th class="col-rank">#</th>
-                <th class="col-song sortable" data-sort="song_title">Chart</th>
-                <th class="col-lvl sortable" data-sort="level">Lv</th>
-                <th class="col-num sortable" data-sort="avg_chart_pumbility">Avg Chart Pumbility</th>
-                <th class="col-num sortable" data-sort="median_chart_pumbility">Med. Chart Pumbility</th>
-                <th class="col-num sortable" data-sort="my_pumbility">My Pumbility</th>
-                <th class="col-num sortable" data-sort="avg_player_pumbility">Avg Player Pumbility</th>
-                <th class="col-num sortable" data-sort="avg_score">Avg Score</th>
-                <th class="col-num sortable" data-sort="min_score">Top-300 Floor</th>
-                <th class="col-num sortable" data-sort="score_count">Scores</th>
-              </tr>
-            </thead>
-            <tbody id="chart-rows"></tbody>
-          </table>
+        <div id="progress-content" hidden>
+          <div class="stat-strip" id="progress-stats"></div>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Pumbility Over Time</h2>
+              <div class="tabs progress-mode-tabs" role="tablist" aria-label="Progress mode">
+                <button type="button" class="tab pmode-tab active" data-pmode="all">All</button>
+                <button type="button" class="tab pmode-tab" data-pmode="singles">Singles</button>
+                <button type="button" class="tab pmode-tab" data-pmode="doubles">Doubles</button>
+              </div>
+            </div>
+            <p class="panel-sub">Reconstructed from your dated personal bests (Top-50 cumulative total).</p>
+            <div class="chart-box" id="progress-chart"></div>
+            <div class="chart-readout" id="progress-readout">Tap or hover a point to inspect the play.</div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <h2>Play History</h2>
+              <div class="pill-group" id="history-filters">
+                <button type="button" class="pill active" data-hfilter="all">All</button>
+                <button type="button" class="pill" data-hfilter="pass">Passes</button>
+                <button type="button" class="pill" data-hfilter="recent">Recent w/ Judgments</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="col-date">Date</th>
+                    <th class="col-song">Chart</th>
+                    <th class="col-lvl">Lv</th>
+                    <th class="col-num">Score</th>
+                    <th class="col-num">Grade / Plate</th>
+                    <th class="col-num">Pumbility</th>
+                    <th class="col-num">P / Gr / Go / B / M</th>
+                  </tr>
+                </thead>
+                <tbody id="history-rows"></tbody>
+              </table>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
+
+      <!-- TAB 3: COMPARE -->
+      <div id="view-compare" hidden>
+        <div class="empty" id="compare-empty" hidden>
+          <p id="compare-empty-msg">Loading player comparison data...</p>
+        </div>
+
+        <div id="compare-content" hidden>
+          <section class="panel" id="similar-panel">
+            <div class="hero-match" id="hero-match"></div>
+            <div class="panel-head sub-head">
+              <h2>10 Most Similar Players (K-Means)</h2>
+              <span class="panel-sub" id="cluster-meta"></span>
+            </div>
+            <div class="similar-grid" id="similar-grid"></div>
+          </section>
+
+          <section class="panel" id="dashboard-panel">
+            <div class="panel-head">
+              <h2>Player Comparison</h2>
+              <label class="toggle-wrap" title="Hide Steam-Link R!SE Vol.1 exclusive songs">
+                <input type="checkbox" id="cmp-hide-rise" />
+                <span>Hide RISE</span>
+              </label>
+            </div>
+
+            <div class="cmp-controls">
+              <div class="cmp-picker">
+                <label for="cmp-p1">Player A</label>
+                <input type="text" id="cmp-p1" class="search" list="players-datalist" placeholder="ME or player ID..." />
+              </div>
+              <button type="button" id="cmp-swap" class="btn-dir" title="Swap players">⇄</button>
+              <div class="cmp-picker">
+                <label for="cmp-p2">Player B</label>
+                <input type="text" id="cmp-p2" class="search" list="players-datalist" placeholder="Search player ID..." />
+              </div>
+              <datalist id="players-datalist"></datalist>
+            </div>
+
+            <div class="cmp-bar-row">
+              <div class="tabs" role="tablist" aria-label="Comparison mode">
+                <button type="button" class="tab cmode-tab active" data-cmode="all">All</button>
+                <button type="button" class="tab cmode-tab" data-cmode="singles">Singles</button>
+                <button type="button" class="tab cmode-tab" data-cmode="doubles">Doubles</button>
+              </div>
+              <div class="pill-group" id="cmp-filters">
+                <button type="button" class="pill active" data-cfilter="b_better">Missing / Higher in B</button>
+                <button type="button" class="pill" data-cfilter="shared">Shared</button>
+                <button type="button" class="pill" data-cfilter="a_only">Only in A</button>
+                <button type="button" class="pill" data-cfilter="all">All</button>
+              </div>
+            </div>
+
+            <div class="stat-strip" id="cmp-stats"></div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="col-rank">#</th>
+                    <th class="col-song">Chart</th>
+                    <th class="col-lvl">Lv</th>
+                    <th class="col-num" id="cmp-th-a">Player A</th>
+                    <th class="col-num" id="cmp-th-b">Player B</th>
+                    <th class="col-num">Diff (B − A)</th>
+                  </tr>
+                </thead>
+                <tbody id="cmp-rows"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
     </main>
 
     <script src="app.js"></script>

@@ -25,6 +25,8 @@ OVER_RANKING_URL = f"{BASE_URL}/leaderboard/over_ranking.php"
 OVER_RANKING_VIEW_URL = f"{BASE_URL}/leaderboard/over_ranking_view.php"
 PUMBILITY_RANKING_URL = f"{BASE_URL}/leaderboard/pumbility_ranking.php"
 MY_PUMBILITY_URL = f"{BASE_URL}/my_page/pumbility.php"
+MY_BEST_SCORE_URL = f"{BASE_URL}/my_page/my_best_score.php"
+RECENTLY_PLAYED_URL = f"{BASE_URL}/my_page/recently_played.php"
 LOGIN_CHECK_URL = f"{BASE_URL}/bbs/login_check.php"
 
 VALID_PLATES = {"RG", "FG", "TG", "MG", "SG", "EG", "UG", "PG"}
@@ -95,6 +97,30 @@ def parse_plate_from_img_src(src: str) -> Optional[str]:
         stem = stem[2:]
     plate = stem.upper()
     return plate if plate in VALID_PLATES else None
+
+
+def parse_grade_and_pass(src: str) -> tuple[Optional[str], bool]:
+    """Parse (grade, is_pass) from a grade image src (handling x_* broken runs)."""
+    if not src:
+        return (None, False)
+    stem = Path(urlparse(src).path).stem.lower()
+    is_pass = True
+    if stem.startswith("x_"):
+        is_pass = False
+        stem = stem[2:]
+    return (GRADE_FILENAME_MAP.get(stem), is_pass)
+
+
+def parse_logged_in_player_id(html: str) -> Optional[str]:
+    """Extract canonical player ID (e.g. INVOKER#1554) from profile banner."""
+    soup = BeautifulSoup(html, "lxml")
+    el = soup.select_one(".subProfile_wrap .profile_name .t2")
+    if el is None:
+        return None
+    raw = " ".join(el.get_text(" ", strip=True).split())
+    if not raw:
+        return None
+    return re.sub(r"\s+#", "#", raw)
 
 
 def _parse_stepball(node) -> tuple[Optional[str], Optional[int]]:
@@ -426,6 +452,113 @@ def parse_my_pumbility_page(html: str, mode: str) -> tuple[dict, list[dict]]:
     return (summary, entries)
 
 
+def _parse_play_card_common(li) -> Optional[dict]:
+    """Parse shared fields from `.recently_playeList > li` cards."""
+    chart_type, level = _parse_stepball(li.select_one(".stepBall_img_wrap"))
+    if chart_type is None or level is None:
+        return None
+
+    name_el = li.select_one(".song_name p")
+    song_title = name_el.get_text(" ", strip=True) if name_el else ""
+    if not song_title:
+        return None
+
+    bg_el = li.select_one(".in.bgfix")
+    title_card_url = _extract_bg_url(bg_el.get("style", "")) if bg_el else None
+
+    date_el = li.select_one(".recently_date_tt")
+    played_at = date_el.get_text(" ", strip=True) if date_el else None
+
+    tx_el = li.select_one(".con2 .tx")
+    tx_text = tx_el.get_text(" ", strip=True) if tx_el else ""
+    stage_break = "STAGE BREAK" in tx_text.upper()
+    score = None if stage_break else _parse_int(tx_text)
+
+    grade: Optional[str] = None
+    plate: Optional[str] = None
+    is_pass = False
+
+    if not stage_break and score is not None:
+        grade_img = None
+        plate_img = None
+        for img in li.select(".con2 img"):
+            src = (img.get("src") or "").strip()
+            if not src or "stepball" in src:
+                continue
+            if "/grade/" in src:
+                grade_img = src
+            elif "/plate/" in src:
+                plate_img = src
+
+        if grade_img:
+            grade, is_pass = parse_grade_and_pass(grade_img)
+            if grade is None:
+                grade = pumbility.grade_from_score(score)
+        else:
+            # Missing grade image indicates a broken run
+            is_pass = False
+            grade = pumbility.grade_from_score(score)
+
+        if plate_img:
+            plate = parse_plate_from_img_src(plate_img)
+
+    chart_pumb = (
+        pumbility.chart_pumbility(level, chart_type, score, grade, plate)
+        if is_pass and score is not None
+        else 0.0
+    )
+
+    return {
+        "song_title": song_title,
+        "chart_type": chart_type,
+        "level": level,
+        "score": score,
+        "grade": grade,
+        "plate": plate,
+        "is_pass": is_pass,
+        "chart_pumbility": chart_pumb,
+        "played_at": played_at,
+        "title_card_url": title_card_url,
+    }
+
+
+def parse_my_best_score_page(html: str) -> tuple[list[dict], Optional[int]]:
+    """Parse personal best score cards and max page from my_page/my_best_score.php."""
+    soup = BeautifulSoup(html, "lxml")
+    records: list[dict] = []
+    for li in soup.select(".recently_playeList > li"):
+        rec = _parse_play_card_common(li)
+        if rec is None or rec["score"] is None:
+            continue
+        records.append(rec)
+    return (records, _parse_max_page(soup))
+
+
+def parse_recently_played_page(html: str) -> list[dict]:
+    """Parse up to 50 recent play cards with judgments from my_page/recently_played.php."""
+    soup = BeautifulSoup(html, "lxml")
+    records: list[dict] = []
+    for li in soup.select(".recently_playeList > li"):
+        rec = _parse_play_card_common(li)
+        if rec is None:
+            continue
+        judgments: dict[str, Optional[int]] = {
+            "perfect": None,
+            "great": None,
+            "good": None,
+            "bad": None,
+            "miss": None,
+        }
+        for td in li.select(".con3 table.recently_play tbody td"):
+            label = (td.get("data-th") or "").strip().lower()
+            if label in judgments:
+                judgments[label] = _parse_int(td.get_text(" ", strip=True))
+        rec.update(judgments)
+        rec["source"] = "recently_played"
+        records.append(rec)
+    return records
+
+
 def _dump_debug(path: Path, html: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(html, encoding="utf-8")
@@ -705,6 +838,11 @@ def scrape_my_pumbility(
                 _dump_debug(Path(f"data/debug_my_pumbility_{mode}.html"), html)
             raise RuntimeError(f"Session expired or unauthenticated while fetching {url}")
 
+        if mode == "all":
+            pid = parse_logged_in_player_id(html)
+            if pid:
+                db.set_my_profile(conn, pid)
+
         summary, entries = parse_my_pumbility_page(html, mode=mode)
         if not entries and debug:
             _dump_debug(Path(f"data/debug_my_pumbility_{mode}.html"), html)
@@ -720,6 +858,53 @@ def scrape_my_pumbility(
             f"(total={total}, floor={floor}, title={title!r})"
         )
     return results
+
+
+def scrape_my_history(
+    client: httpx.Client,
+    conn,
+    delay: float = 0.3,
+    debug: bool = False,
+) -> dict[str, int]:
+    """Scrape all pages of my_best_score.php and recently_played.php."""
+    best_total = 0
+    page = 1
+    max_page: Optional[int] = None
+    while True:
+        url = MY_BEST_SCORE_URL if page == 1 else f"{MY_BEST_SCORE_URL}?&&page={page}"
+        html = _fetch_text(client, url, delay=delay)
+        if _is_unauthenticated_html(html):
+            if debug:
+                _dump_debug(Path("data/debug_my_best_score.html"), html)
+            raise RuntimeError(f"Session expired or unauthenticated while fetching {url}")
+        if page == 1:
+            pid = parse_logged_in_player_id(html)
+            if pid:
+                db.set_my_profile(conn, pid)
+
+        records, detected_max = parse_my_best_score_page(html)
+        if detected_max is not None:
+            max_page = detected_max if max_page is None else max(max_page, detected_max)
+        if not records:
+            if page == 1 and debug:
+                _dump_debug(Path("data/debug_my_best_score.html"), html)
+            break
+        best_total += db.upsert_my_best_scores(conn, records)
+        print(f"[my_best_score] page {page}/{max_page or page}: saved {len(records)} (total {best_total})")
+        if max_page is None or page >= max_page:
+            break
+        page += 1
+
+    recent_html = _fetch_text(client, RECENTLY_PLAYED_URL, delay=delay)
+    if _is_unauthenticated_html(recent_html):
+        if debug:
+            _dump_debug(Path("data/debug_recently_played.html"), recent_html)
+        raise RuntimeError(f"Session expired or unauthenticated while fetching {RECENTLY_PLAYED_URL}")
+    recent_records = parse_recently_played_page(recent_html)
+    recent_total = db.upsert_my_play_history(conn, recent_records)
+    print(f"[recently_played] saved {recent_total} plays")
+
+    return {"best_scores": best_total, "recently_played": recent_total}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -783,6 +968,8 @@ def main(argv: Optional[list[str]] = None) -> None:
         if args.my_scores or args.only_my_scores:
             counts = scrape_my_pumbility(client, conn, delay=args.delay, debug=args.debug)
             print(f"Done my_pumbility: {counts} saved to {args.db}")
+            hist_counts = scrape_my_history(client, conn, delay=args.delay, debug=args.debug)
+            print(f"Done my_history: {hist_counts} saved to {args.db}")
     finally:
         if client is not None:
             client.close()
