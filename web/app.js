@@ -274,9 +274,9 @@ function render() {
           </td>
           <td class="col-lvl"><span class="badge ${badgeClass}">${prefix}${c.level}</span></td>
           <td class="col-num" data-label="Avg Chart">${fmtNum(c.avg_chart_pumbility)}</td>
+          <td class="col-num" data-label="Med. Chart">${fmtNum(c.median_chart_pumbility)}</td>
           <td class="col-num" data-label="My Pumb.">${myCell}</td>
           <td class="col-num" data-label="Avg Player">${fmtNum(c.avg_player_pumbility)}${matchedNote}</td>
-          <td class="col-num" data-label="Med. Player">${fmtNum(c.median_player_pumbility)}</td>
           <td class="col-num" data-label="Avg Score">${fmtInt(c.avg_score)}</td>
           <td class="col-num" data-label="Floor">${fmtInt(c.min_score)}</td>
           <td class="col-num" data-label="Scores">${fmtInt(c.score_count)}</td>
