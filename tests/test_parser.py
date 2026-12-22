@@ -256,7 +256,9 @@ def test_db_and_export_end_to_end(tmp_path: Path):
     exported_json = json.loads((out_dir / "charts.json").read_text(encoding="utf-8"))
     chart = exported_json["charts"][0]
     assert chart["avg_chart_pumbility"] == 353.67
+    assert chart["median_chart_pumbility"] == 353.67
     assert chart["avg_player_pumbility"] == 21000.0
+    assert chart["median_player_pumbility"] == 21000.0
     assert chart["matched_player_count"] == 1
     assert chart["min_score"] == 991_195
     assert chart["max_score"] == 1_000_000

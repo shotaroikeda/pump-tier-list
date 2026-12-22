@@ -7,6 +7,8 @@ import base64
 import hashlib
 import io
 import json
+import statistics
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -97,6 +99,21 @@ def export_static(db_path: Path = db.DEFAULT_DB_PATH, out_dir: Path = Path("web/
         total_players = conn.execute("SELECT COUNT(*) FROM players").fetchone()[0]
         total_scores = conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0]
 
+        chart_pumb_vals: dict[str, list[float]] = defaultdict(list)
+        player_pumb_vals: dict[str, list[float]] = defaultdict(list)
+        for vrow in conn.execute(
+            """
+            SELECT s.chart_no, s.chart_pumbility, p.leaderboard_pumbility
+            FROM scores s
+            LEFT JOIN players p ON p.player_id = s.player_id
+            """
+        ).fetchall():
+            cno = vrow["chart_no"]
+            if vrow["chart_pumbility"] is not None:
+                chart_pumb_vals[cno].append(vrow["chart_pumbility"])
+            if vrow["leaderboard_pumbility"] is not None:
+                player_pumb_vals[cno].append(vrow["leaderboard_pumbility"])
+
         my_summary: dict[str, dict] = {}
         for srow in conn.execute(
             "SELECT mode, total_pumbility, rank_title, floor_pumbility, entry_count "
@@ -151,9 +168,19 @@ def export_static(db_path: Path = db.DEFAULT_DB_PATH, out_dir: Path = Path("web/
                         if row["avg_chart_pumbility"] is not None
                         else None
                     ),
+                    "median_chart_pumbility": (
+                        round(statistics.median(chart_pumb_vals[row["chart_no"]]), 2)
+                        if chart_pumb_vals[row["chart_no"]]
+                        else None
+                    ),
                     "avg_player_pumbility": (
                         round(row["avg_player_pumbility"], 2)
                         if row["avg_player_pumbility"] is not None
+                        else None
+                    ),
+                    "median_player_pumbility": (
+                        round(statistics.median(player_pumb_vals[row["chart_no"]]), 2)
+                        if player_pumb_vals[row["chart_no"]]
                         else None
                     ),
                     "avg_score": round(row["avg_score"]) if row["avg_score"] is not None else None,
