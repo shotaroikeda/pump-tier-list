@@ -44,19 +44,6 @@ def _collect_my_scores(conn, my_player_id: Optional[str]) -> dict[str, float]:
     return my_map
 
 
-def _collect_my_global_scores(conn, my_player_id: Optional[str]) -> dict[str, float]:
-    """Return ME's scores present on global Top-300 leaderboards (apples-to-apples density)."""
-    if not my_player_id:
-        return {}
-    return {
-        row["chart_no"]: float(row["chart_pumbility"])
-        for row in conn.execute(
-            "SELECT chart_no, chart_pumbility FROM scores WHERE player_id = ?",
-            (my_player_id,),
-        ).fetchall()
-    }
-
-
 def _collect_my_top50(conn, fallback_scores: dict[str, float]) -> set[str]:
     rows = conn.execute(
         "SELECT chart_no FROM my_pumbility_entries WHERE mode = 'all' AND chart_no IS NOT NULL"
@@ -109,13 +96,8 @@ def compute_similar_players(
     matrix_idx_map = {cno: i for i, cno in enumerate(matrix_charts)}
 
     my_all_best = _collect_my_scores(conn, my_player_id)
-    my_global = {
-        cno: val
-        for cno, val in _collect_my_global_scores(conn, my_player_id).items()
-        if cno in matrix_idx_map
-    }
-    # Use global Top-300 vector when available so ME has the exact same density/censoring as peers
-    my_vec_scores = my_global if len(my_global) >= 10 else {
+    # Use all of ME's passed Lv.20+ play data (my_best_scores + my_pumbility_entries)
+    my_vec_scores = {
         cno: val for cno, val in my_all_best.items() if cno in matrix_idx_map
     }
     my_top50_set = _collect_my_top50(conn, my_all_best)
