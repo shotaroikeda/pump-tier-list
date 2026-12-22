@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=6" />
+    <link rel="stylesheet" href="styles.css?v=7" />
   </head>
   <body>
     <header class="header">
@@ -238,25 +238,6 @@ uv run piu-export</code></pre>
               <h2>10 Most Similar Players (Gaussian Score Closeness)</h2>
               <span class="panel-sub" id="cluster-meta"></span>
             </div>
-            <div class="sim-controls">
-              <div class="pill-group" id="sim-presets">
-                <button type="button" class="pill active" data-pmin="" data-pmax="">Any</button>
-                <button type="button" class="pill" data-pmin="-300" data-pmax="300">±300</button>
-                <button type="button" class="pill" data-pmin="-500" data-pmax="500">±500</button>
-                <button type="button" class="pill" data-pmin="0" data-pmax="500">+0 to +500</button>
-              </div>
-              <div class="sim-range-inputs">
-                <label class="sim-label">
-                  Min Δ
-                  <input type="number" id="sim-pmin" class="sim-num-input" step="50" placeholder="-500" />
-                </label>
-                <label class="sim-label">
-                  Max Δ
-                  <input type="number" id="sim-pmax" class="sim-num-input" step="50" placeholder="+500" />
-                </label>
-                <span class="panel-sub sim-window" id="sim-window"></span>
-              </div>
-            </div>
             <div class="similar-grid" id="similar-grid"></div>
           </section>
 
@@ -362,6 +343,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=6"></script>
+    <script src="app.js?v=7"></script>
   </body>
 </html>
