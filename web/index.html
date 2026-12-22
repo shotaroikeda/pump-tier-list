@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PIU Phoenix 2 — Pumbility Chart List</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div>
+        <h1>PIU Phoenix 2 — Pumbility Chart List</h1>
+        <p class="subtitle" id="meta">Loading dataset...</p>
+      </div>
+      <div class="my-bar" id="my-bar">
+        <div class="my-stats" id="my-stats">No personal scores loaded</div>
+        <label
+          class="btn-dir file-btn"
+          title="Direct browser fetch is blocked by piugame.com CORS. Run `uv run piu-scrape --only-my-scores` or save pumbility.php HTML and import it here."
+        >
+          Import HTML
+          <input type="file" id="import-html" accept=".html,.htm" multiple hidden />
+        </label>
+        <button type="button" id="reset-import" class="btn-dir" hidden>Reset</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="controls" aria-label="Filters and sorting">
+        <div class="control-row">
+          <div class="tabs" role="tablist" aria-label="Chart mode">
+            <button type="button" class="tab active" data-mode="all">All</button>
+            <button type="button" class="tab" data-mode="singles">Singles</button>
+            <button type="button" class="tab" data-mode="doubles">Doubles</button>
+          </div>
+
+          <input
+            type="search"
+            id="search"
+            class="search"
+            placeholder="Search song title..."
+            aria-label="Search song title"
+          />
+
+          <label class="toggle-wrap" title="Hide charts already in your Top 50 for the active mode">
+            <input type="checkbox" id="hide-top50" />
+            <span>Hide Top 50</span>
+          </label>
+
+          <div class="sort-wrap">
+            <label for="sort-by">Sort:</label>
+            <select id="sort-by">
+              <option value="song_title">Chart (Name)</option>
+              <option value="level">Level</option>
+              <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
+              <option value="my_pumbility">My Pumbility</option>
+              <option value="gap">Gap vs Avg</option>
+              <option value="avg_player_pumbility">Avg Player Pumbility</option>
+              <option value="avg_score">Avg Score</option>
+              <option value="min_score">Top-300 Floor</option>
+              <option value="score_count">Scores</option>
+            </select>
+            <button type="button" id="sort-dir" class="btn-dir" title="Toggle sort direction">
+              Desc
+            </button>
+          </div>
+        </div>
+
+        <div class="pills-row">
+          <div class="level-pills" id="level-pills" aria-label="Filter by level"></div>
+          <span class="pills-hint">
+            <span class="hint-desktop">Click to toggle · Shift+click for range</span>
+            <span class="hint-mobile">Tap levels to multi-select</span>
+          </span>
+        </div>
+      </section>
+
+      <section id="content">
+        <div class="empty" id="empty-state" hidden>
+          <p id="empty-message">No data found yet.</p>
+          <pre><code>uv run piu-scrape
+uv run piu-export</code></pre>
+        </div>
+
+        <div class="table-wrap" id="table-wrap" hidden>
+          <table>
+            <thead>
+              <tr>
+                <th class="col-rank">#</th>
+                <th class="col-song sortable" data-sort="song_title">Chart</th>
+                <th class="col-lvl sortable" data-sort="level">Lv</th>
+                <th class="col-num sortable" data-sort="avg_chart_pumbility">Avg Chart Pumbility</th>
+                <th class="col-num sortable" data-sort="my_pumbility">My Pumbility</th>
+                <th class="col-num sortable" data-sort="gap">Gap vs Avg</th>
+                <th class="col-num sortable" data-sort="avg_player_pumbility">Avg Player Pumbility</th>
+                <th class="col-num sortable" data-sort="avg_score">Avg Score</th>
+                <th class="col-num sortable" data-sort="min_score">Top-300 Floor</th>
+                <th class="col-num sortable" data-sort="score_count">Scores</th>
+              </tr>
+            </thead>
+            <tbody id="chart-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
