@@ -1,4 +1,4 @@
-"""Tests for RISE catalog, personal play history, K-Means clustering, and exports."""
+"""Tests for RISE catalog, personal play history, dot-product similarity, and exports."""
 
 import json
 from pathlib import Path
@@ -62,6 +62,96 @@ def test_parse_real_my_best_score_and_recently_played():
     assert recent[1]["is_pass"] is True
     assert recent[1]["grade"] == "S+"
     assert recent[1]["plate"] == "TG"
+
+
+def test_dot_product_similarity_math(tmp_path: Path):
+    conn = db.connect(tmp_path / "dot.sqlite")
+    try:
+        db.set_my_profile(conn, "ME#0001")
+        db.upsert_players(
+            conn,
+            [
+                {
+                    "player_id": "ME#0001",
+                    "player_name": "ME",
+                    "player_tag": "#0001",
+                    "leaderboard_rank": 100,
+                    "leaderboard_pumbility": 17000.0,
+                },
+                {
+                    "player_id": "PEER#0002",
+                    "player_name": "PEER",
+                    "player_tag": "#0002",
+                    "leaderboard_rank": 90,
+                    "leaderboard_pumbility": 17100.0,
+                },
+            ],
+        )
+        for i, (peer_score, peer_pumb) in enumerate([(800_000, 300.0), (500_000, 200.0), (990_000, 350.0)]):
+            db.upsert_chart_with_scores(
+                conn,
+                {
+                    "chart_no": f"c{i}",
+                    "song_title": f"Song {i}",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "title_card_url": f"https://www.piugame.com/data/song_img2/d{i}.png",
+                    "scores": [
+                        {
+                            "player_id": "PEER#0002",
+                            "player_name": "PEER",
+                            "player_tag": "#0002",
+                            "rank": 1,
+                            "score": peer_score,
+                            "grade": "S",
+                            "chart_pumbility": peer_pumb,
+                            "played_at": "2026-12-01 12:00:00 (GMT+9)",
+                        }
+                    ],
+                },
+            )
+        # c0 passed (1.0), c1 non-pass (0.9) — non-pass MUST count; c2 unplayed (0.0)
+        db.upsert_my_best_scores(
+            conn,
+            [
+                {
+                    "song_title": "Song 0",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "score": 1_000_000,
+                    "grade": "SSS+",
+                    "plate": "PG",
+                    "is_pass": True,
+                    "chart_pumbility": 350.0,
+                    "played_at": "2026-12-01 10:00:00 (GMT+9)",
+                    "title_card_url": "https://www.piugame.com/data/song_img2/d0.png",
+                },
+                {
+                    "song_title": "Song 1",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "score": 900_000,
+                    "grade": "A",
+                    "plate": None,
+                    "is_pass": False,
+                    "chart_pumbility": 0.0,
+                    "played_at": "2026-12-01 11:00:00 (GMT+9)",
+                    "title_card_url": "https://www.piugame.com/data/song_img2/d1.png",
+                },
+            ],
+        )
+
+        res = cluster.compute_similar_players(conn, top_n=10)
+        assert res["my_chart_count"] == 2
+        assert res["my_self_dot"] == round(1.0**2 + 0.9**2, 2)
+        assert res["total_players"] == 1
+        assert len(res["similar"]) == 1
+        # 1.0 * 0.8 + 0.9 * 0.5 + 0.0 * 0.99 = 1.25
+        assert res["similar"][0]["similarity"] == 1.25
+        assert res["similar"][0]["shared_charts"] == 2
+        assert res["candidates"] == [["PEER#0002", 90, 17100.0, 1.25, 2, 1, 2]]
+    finally:
+        conn.close()
 
 
 def test_cluster_and_full_export(tmp_path: Path):
@@ -136,13 +226,17 @@ def test_cluster_and_full_export(tmp_path: Path):
         ]
         db.upsert_my_best_scores(conn, best_records)
 
-        cl = cluster.compute_similar_players(conn, top_n=10, min_charts=10, n_clusters=3)
+        cl = cluster.compute_similar_players(conn, top_n=10)
         assert cl["my_player_id"] == "ME_ID#0001"
         assert cl["my_pumbility"] == 17500.0
+        assert cl["my_chart_count"] == 16
+        assert cl["my_self_dot"] > 0
         assert len(cl["similar"]) == 10
         assert len(cl["candidates"]) >= 10
         assert all(p["player_id"] != "ME_ID#0001" for p in cl["similar"])
-        assert all(0.0 <= p["similarity"] <= 100.0 for p in cl["similar"])
+        sims = [p["similarity"] for p in cl["similar"]]
+        assert sims == sorted(sims, reverse=True)
+        assert all(s > 0 for s in sims)
     finally:
         conn.close()
 

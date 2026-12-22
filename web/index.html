@@ -175,7 +175,7 @@ uv run piu-export</code></pre>
           <section class="panel" id="similar-panel">
             <div class="hero-match" id="hero-match"></div>
             <div class="panel-head sub-head">
-              <h2>10 Most Similar Players (Spherical K-Means)</h2>
+              <h2>10 Most Similar Players (Score Dot Product)</h2>
               <span class="panel-sub" id="cluster-meta"></span>
             </div>
             <div class="sim-controls">
@@ -193,10 +193,6 @@ uv run piu-export</code></pre>
                 <label class="sim-label">
                   Max Δ
                   <input type="number" id="sim-pmax" class="sim-num-input" step="50" placeholder="+500" />
-                </label>
-                <label class="toggle-wrap" title="Restrict matches to players in your Spherical K-Means cluster">
-                  <input type="checkbox" id="sim-same-cluster" checked />
-                  <span>Same cluster</span>
                 </label>
                 <span class="panel-sub sim-window" id="sim-window"></span>
               </div>

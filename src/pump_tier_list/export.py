@@ -155,7 +155,6 @@ def _build_players_payload(
 ) -> dict:
     chart_idx_map = {cno: i for i, cno in enumerate(chart_nos)}
     cluster_data = cluster.compute_similar_players(conn, chart_nos=chart_nos, top_n=10)
-    player_clusters: dict[str, int] = cluster_data.pop("player_clusters", {})
 
     # Build ME's scores & top-50 pools
     my_scores: dict[int, list] = {}
@@ -249,7 +248,6 @@ def _build_players_payload(
                 round(float(row["leaderboard_pumbility"]), 2)
                 if row["leaderboard_pumbility"] is not None
                 else None,
-                player_clusters.get(pid),
             ]
         )
 

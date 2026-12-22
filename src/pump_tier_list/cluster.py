@@ -1,4 +1,4 @@
-"""Spherical K-Means player similarity clustering on L2-normalized chart vectors."""
+"""Direct 1M-normalized score dot-product player similarity."""
 
 from __future__ import annotations
 
@@ -7,12 +7,39 @@ from typing import Optional
 
 import numpy as np
 from scipy.sparse import csr_matrix
-from sklearn.cluster import KMeans
-from sklearn.preprocessing import normalize
+
+MAX_SCORE = 1_000_000.0
 
 
-def _collect_my_scores(conn, my_player_id: Optional[str]) -> dict[str, float]:
-    """Build combined chart_no -> best chart_pumbility map for the logged-in user."""
+def _collect_my_raw_scores(conn, my_player_id: Optional[str]) -> dict[str, int]:
+    """Build chart_no -> best raw score (pass AND non-pass) for the logged-in user."""
+    my_map: dict[str, int] = {}
+
+    for row in conn.execute(
+        "SELECT chart_no, score FROM my_best_scores "
+        "WHERE chart_no IS NOT NULL AND score IS NOT NULL AND score > 0"
+    ).fetchall():
+        cno = row["chart_no"]
+        val = int(row["score"])
+        if val > my_map.get(cno, 0):
+            my_map[cno] = val
+
+    if my_player_id:
+        for row in conn.execute(
+            "SELECT chart_no, score FROM scores "
+            "WHERE player_id = ? AND score IS NOT NULL AND score > 0",
+            (my_player_id,),
+        ).fetchall():
+            cno = row["chart_no"]
+            val = int(row["score"])
+            if val > my_map.get(cno, 0):
+                my_map[cno] = val
+
+    return my_map
+
+
+def _collect_my_pumbilities(conn, my_player_id: Optional[str]) -> dict[str, float]:
+    """Build combined chart_no -> best passing chart_pumbility map (for Top-50 recs)."""
     my_map: dict[str, float] = {}
 
     for row in conn.execute(
@@ -79,10 +106,9 @@ def compute_similar_players(
     conn,
     chart_nos: Optional[list[str]] = None,
     top_n: int = 10,
-    min_charts: int = 15,
-    n_clusters: int = 20,
+    min_charts: int = 1,
 ) -> dict:
-    """Cluster players with Spherical K-Means (missing=0, L2-normalized) and return peers."""
+    """Rank players by dot product of 1M-normalized score vectors (unplayed = 0)."""
     prof_row = conn.execute("SELECT player_id FROM my_profile WHERE id = 1").fetchone()
     my_player_id = prof_row["player_id"] if prof_row and prof_row["player_id"] else None
 
@@ -95,12 +121,13 @@ def compute_similar_players(
     matrix_charts = sorted(cno for cno in chart_nos if cno in valid_charts)
     matrix_idx_map = {cno: i for i, cno in enumerate(matrix_charts)}
 
-    my_all_best = _collect_my_scores(conn, my_player_id)
-    # Use all of ME's passed Lv.20+ play data (my_best_scores + my_pumbility_entries)
     my_vec_scores = {
-        cno: val for cno, val in my_all_best.items() if cno in matrix_idx_map
+        cno: score
+        for cno, score in _collect_my_raw_scores(conn, my_player_id).items()
+        if cno in matrix_idx_map
     }
-    my_top50_set = _collect_my_top50(conn, my_all_best)
+    my_pumb_best = _collect_my_pumbilities(conn, my_player_id)
+    my_top50_set = _collect_my_top50(conn, my_pumb_best)
 
     my_total_pumbility: Optional[float] = None
     if my_player_id and my_player_id in players_meta:
@@ -112,13 +139,16 @@ def compute_similar_players(
         if srow and srow["total_pumbility"] is not None:
             my_total_pumbility = round(float(srow["total_pumbility"]), 2)
 
-    raw_player_scores: dict[str, dict[str, float]] = defaultdict(dict)
+    peer_raw_scores: dict[str, dict[str, int]] = defaultdict(dict)
+    peer_pumb_scores: dict[str, dict[str, float]] = defaultdict(dict)
     for row in conn.execute(
         """
-        SELECT s.player_id, s.chart_no, s.chart_pumbility
+        SELECT s.player_id, s.chart_no, s.score, s.chart_pumbility
         FROM scores s
         JOIN players p ON p.player_id = s.player_id
         WHERE p.leaderboard_pumbility IS NOT NULL
+          AND s.score IS NOT NULL
+          AND s.score > 0
         """
     ).fetchall():
         pid = row["player_id"]
@@ -126,110 +156,95 @@ def compute_similar_players(
             continue
         cno = row["chart_no"]
         if cno in matrix_idx_map:
-            raw_player_scores[pid][cno] = float(row["chart_pumbility"])
+            peer_raw_scores[pid][cno] = int(row["score"])
+            peer_pumb_scores[pid][cno] = float(row["chart_pumbility"])
 
     peer_ids = sorted(
-        pid for pid, smap in raw_player_scores.items() if len(smap) >= min_charts
+        pid for pid, smap in peer_raw_scores.items() if len(smap) >= min_charts
     )
 
     if not peer_ids or not my_vec_scores or not matrix_charts:
         return {
             "my_player_id": my_player_id,
             "my_pumbility": my_total_pumbility,
-            "k": 0,
-            "my_cluster": None,
-            "cluster_size": 0,
-            "total_clustered_players": len(peer_ids),
-            "player_clusters": {},
+            "my_chart_count": len(my_vec_scores),
+            "my_self_dot": 0.0,
+            "total_players": len(peer_ids),
             "similar": [],
             "candidates": [],
         }
 
-    # Missing charts are implicitly 0 in CSR matrix; L2 normalization makes K-Means spherical
-    all_rows = [my_vec_scores] + [raw_player_scores[pid] for pid in peer_ids]
+    # Unplayed charts are implicitly 0.0 in the sparse CSR matrix
+    all_rows = [my_vec_scores] + [peer_raw_scores[pid] for pid in peer_ids]
     row_indices: list[int] = []
     col_indices: list[int] = []
     values: list[float] = []
 
     for r_idx, smap in enumerate(all_rows):
-        for cno, val in smap.items():
+        for cno, score in smap.items():
             c_idx = matrix_idx_map.get(cno)
-            if c_idx is not None and val > 0:
+            if c_idx is not None and score > 0:
                 row_indices.append(r_idx)
                 col_indices.append(c_idx)
-                values.append(val)
+                values.append(min(score / MAX_SCORE, 1.0))
 
     matrix = csr_matrix(
         (values, (row_indices, col_indices)),
         shape=(len(all_rows), len(matrix_charts)),
         dtype=np.float32,
     )
-    normed = normalize(matrix, norm="l2", axis=1)
 
-    k = min(n_clusters, max(2, len(peer_ids) // 25)) if len(peer_ids) >= 2 else 1
-    km = KMeans(n_clusters=k, random_state=42, n_init=10)
-    labels = km.fit_predict(normed)
-
-    my_cluster = int(labels[0])
-    cos_sims = (normed[1:] @ normed[0].T).toarray().ravel()
-
-    cluster_sizes: dict[int, int] = defaultdict(int)
-    for lbl in labels[1:]:
-        cluster_sizes[int(lbl)] += 1
-
-    player_clusters: dict[str, int] = {
-        pid: int(labels[i + 1]) for i, pid in enumerate(peer_ids)
-    }
+    my_vec = matrix[0]
+    dot_scores = (matrix[1:] @ my_vec.T).toarray().ravel()
+    my_self_dot = round(float((my_vec @ my_vec.T).toarray()[0, 0]), 2)
 
     my_vec_keys = set(my_vec_scores.keys())
     ranked = []
     candidates = []
 
     for i, pid in enumerate(peer_ids):
-        cluster_id = int(labels[i + 1])
-        same_cluster = cluster_id == my_cluster
-        sim_pct = round(max(0.0, float(cos_sims[i])) * 100.0, 1)
-        peer_scores = raw_player_scores[pid]
+        dot_val = round(float(dot_scores[i]), 2)
+        peer_scores = peer_pumb_scores[pid]
         peer_top50 = sorted(peer_scores.items(), key=lambda kv: -kv[1])[:50]
         peer_top50_nos = [cno for cno, _ in peer_top50]
-        shared_vec = len(my_vec_keys.intersection(peer_scores.keys()))
+        shared_charts = len(my_vec_keys.intersection(peer_raw_scores[pid].keys()))
         shared_top50 = len(my_top50_set.intersection(peer_top50_nos))
         recs = [
             caller_idx_map[cno]
             for cno, val in peer_top50
             if cno in caller_idx_map
-            and (cno not in my_top50_set or val > my_all_best.get(cno, 0.0))
+            and (cno not in my_top50_set or val > my_pumb_best.get(cno, 0.0))
         ]
         meta = players_meta[pid]
         pumb = round(meta["pumbility"], 2)
-        ranked.append((0 if same_cluster else 1, -sim_pct, pid, {
-            "player_id": pid,
-            "leaderboard_rank": meta["rank"],
-            "leaderboard_pumbility": pumb,
-            "cluster_id": cluster_id,
-            "same_cluster": same_cluster,
-            "similarity": sim_pct,
-            "shared_charts": shared_vec,
-            "shared_top50": shared_top50,
-            "new_chart_count": len(recs),
-            "top_recommendations": recs[:5],
-        }))
-        if sim_pct > 0:
+        ranked.append((
+            -dot_val,
+            pid,
+            {
+                "player_id": pid,
+                "leaderboard_rank": meta["rank"],
+                "leaderboard_pumbility": pumb,
+                "similarity": dot_val,
+                "shared_charts": shared_charts,
+                "shared_top50": shared_top50,
+                "new_chart_count": len(recs),
+                "top_recommendations": recs[:5],
+            },
+        ))
+        if dot_val > 0:
             candidates.append(
-                [pid, meta["rank"], pumb, cluster_id, sim_pct, shared_vec, shared_top50, len(recs)]
+                [pid, meta["rank"], pumb, dot_val, shared_charts, shared_top50, len(recs)]
             )
 
-    ranked.sort(key=lambda item: (item[0], item[1], item[2]))
-    candidates.sort(key=lambda c: (0 if c[3] == my_cluster else 1, -c[4], c[0]))
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    candidates.sort(key=lambda c: (-c[3], c[0]))
 
     return {
         "my_player_id": my_player_id,
         "my_pumbility": my_total_pumbility,
-        "k": k,
-        "my_cluster": my_cluster,
-        "cluster_size": cluster_sizes.get(my_cluster, 0),
-        "total_clustered_players": len(peer_ids),
-        "player_clusters": player_clusters,
-        "similar": [item[3] for item in ranked[:top_n]],
+        "my_chart_count": len(my_vec_scores),
+        "my_self_dot": my_self_dot,
+        "total_players": len(peer_ids),
+        "similar": [item[2] for item in ranked[:top_n]],
         "candidates": candidates,
     }

@@ -66,7 +66,6 @@ const state = {
   cmpHideRise: false,
   simPmin: null,
   simPmax: null,
-  simSameCluster: true,
 };
 
 const metaEl = document.getElementById("meta");
@@ -103,7 +102,6 @@ const heroMatchEl = document.getElementById("hero-match");
 const clusterMetaEl = document.getElementById("cluster-meta");
 const simPminEl = document.getElementById("sim-pmin");
 const simPmaxEl = document.getElementById("sim-pmax");
-const simSameClusterEl = document.getElementById("sim-same-cluster");
 const simWindowEl = document.getElementById("sim-window");
 const similarGridEl = document.getElementById("similar-grid");
 const cmpP1El = document.getElementById("cmp-p1");
@@ -353,10 +351,6 @@ function applyUrlParams() {
     state.simPmax = Number(pmax);
     simPmaxEl.value = String(state.simPmax);
   }
-  if (params.get("sameCluster") === "0") {
-    state.simSameCluster = false;
-    simSameClusterEl.checked = false;
-  }
 }
 
 function syncUrlParams() {
@@ -385,7 +379,6 @@ function syncUrlParams() {
     if (state.cmpHideRise) params.set("hideRise", "1");
     if (state.simPmin !== null) params.set("pmin", String(state.simPmin));
     if (state.simPmax !== null) params.set("pmax", String(state.simPmax));
-    if (!state.simSameCluster) params.set("sameCluster", "0");
   }
 
   const qs = params.toString();
@@ -686,7 +679,7 @@ async function ensurePlayersLoaded() {
   state.playersLoading = true;
   compareEmptyEl.hidden = false;
   compareContentEl.hidden = true;
-  compareEmptyMsgEl.textContent = "Loading player clustering & comparison data...";
+  compareEmptyMsgEl.textContent = "Loading player similarity & comparison data...";
   try {
     const resp = await fetch("data/players.json");
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
@@ -695,8 +688,8 @@ async function ensurePlayersLoaded() {
     state.playerMetaMap.clear();
     const myId = state.playersData.me?.player_id;
     const opts = [`<option value="ME">${escapeHtml(myId ? `ME (${myId})` : "ME")}</option>`];
-    for (const [pid, rank, pumb, cid] of state.playersData.players || []) {
-      state.playerMetaMap.set(pid, { rank, pumbility: pumb, cluster_id: cid });
+    for (const [pid, rank, pumb] of state.playersData.players || []) {
+      state.playerMetaMap.set(pid, { rank, pumbility: pumb });
       opts.push(`<option value="${escapeHtml(pid)}">${rank ? `#${rank} · ` : ""}${pumb != null ? fmtNum(pumb) : ""}</option>`);
     }
     playersDatalistEl.innerHTML = opts.join("");
@@ -764,8 +757,7 @@ function getFilteredSimilar() {
   }
 
   const matched = [];
-  for (const [pid, rank, pumb, cid, simPct, sharedVec, sharedTop50, newCount] of rawCands) {
-    if (state.simSameCluster && cl.my_cluster != null && cid !== cl.my_cluster) continue;
+  for (const [pid, rank, pumb, simScore, sharedCharts, sharedTop50, newCount] of rawCands) {
     if (myPumb != null && pumb != null) {
       const delta = pumb - myPumb;
       if (state.simPmin !== null && delta < state.simPmin) continue;
@@ -775,10 +767,8 @@ function getFilteredSimilar() {
       player_id: pid,
       leaderboard_rank: rank,
       leaderboard_pumbility: pumb,
-      cluster_id: cid,
-      same_cluster: cid === cl.my_cluster,
-      similarity: simPct,
-      shared_charts: sharedVec,
+      similarity: simScore,
+      shared_charts: sharedCharts,
       shared_top50: sharedTop50,
       new_chart_count: newCount,
       delta: myPumb != null && pumb != null ? Number((pumb - myPumb).toFixed(2)) : null,
@@ -815,13 +805,13 @@ function renderSimilarSection() {
   }
 
   clusterMetaEl.textContent =
-    cl.my_cluster != null
-      ? `Cluster #${cl.my_cluster} (${cl.cluster_size} of ${fmtInt(cl.total_clustered_players)} players, k=${cl.k})`
+    cl.my_chart_count
+      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores (max dot ${fmtNum(cl.my_self_dot)}) vs ${fmtInt(cl.total_players)} players`
       : "";
 
   const similar = getFilteredSimilar();
   if (similar.length === 0) {
-    heroMatchEl.innerHTML = `<div><div class="hero-label">Spherical K-Means Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ or uncheck “Same cluster”.</div></div>`;
+    heroMatchEl.innerHTML = `<div><div class="hero-label">Score Dot-Product Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ to see matches.</div></div>`;
     similarGridEl.innerHTML = "";
     return;
   }
@@ -830,9 +820,9 @@ function renderSimilarSection() {
   const topDelta = top.delta != null ? ` (${fmtSigned(top.delta)})` : "";
   heroMatchEl.innerHTML = `
     <div>
-      <div class="hero-label">Spherical K-Means Closest Match</div>
+      <div class="hero-label">Closest Match (Score Dot Product)</div>
       <div class="hero-name">You are most like ${escapeHtml(top.player_id)}</div>
-      <div class="hero-sub">${top.similarity}% cosine sim · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared global · ${top.shared_top50 ?? 0} shared Top-50</div>
+      <div class="hero-sub">Dot ${fmtNum(top.similarity)} · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared · ${top.shared_top50 ?? 0} Top-50</div>
     </div>
     <button type="button" class="btn-primary" id="hero-compare-btn">Compare Now</button>`;
 
@@ -854,10 +844,10 @@ function renderSimilarSection() {
         <button type="button" class="similar-card${active}" data-pid="${escapeHtml(p.player_id)}">
           <div class="sim-top">
             <span>${idx + 1}. ${escapeHtml(p.player_id)}</span>
-            <span class="sim-pct">${p.similarity}%</span>
+            <span class="sim-pct">${fmtNum(p.similarity)}</span>
           </div>
           <div class="sim-meta">#${fmtInt(p.leaderboard_rank)} · ${fmtNum(p.leaderboard_pumbility)}${deltaStr}</div>
-          <div class="sim-meta">${p.shared_charts} shared global · ${p.shared_top50 ?? 0} Top-50 · ${p.new_chart_count} new</div>
+          <div class="sim-meta">${p.shared_charts} shared · ${p.shared_top50 ?? 0} Top-50 · ${p.new_chart_count} new</div>
         </button>`;
     })
     .join("");
@@ -1243,10 +1233,6 @@ function wireEvents() {
   simPmaxEl.addEventListener("input", () => {
     const raw = simPmaxEl.value.trim();
     state.simPmax = raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
-    renderCompare();
-  });
-  simSameClusterEl.addEventListener("change", () => {
-    state.simSameCluster = simSameClusterEl.checked;
     renderCompare();
   });
 }
