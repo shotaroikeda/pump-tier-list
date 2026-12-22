@@ -523,7 +523,7 @@ async function ensureProgressLoaded() {
   progressContentEl.hidden = true;
   progressEmptyMsgEl.textContent = "Loading play history...";
   try {
-    const resp = await fetch("data/progress.json");
+    const resp = await fetch("data/progress.json", { cache: "no-cache" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     state.progressData = await resp.json();
     renderProgress();
@@ -690,7 +690,7 @@ async function ensurePlayersLoaded() {
   compareContentEl.hidden = true;
   compareEmptyMsgEl.textContent = "Loading player similarity & comparison data...";
   try {
-    const resp = await fetch("data/players.json");
+    const resp = await fetch("data/players.json", { cache: "no-cache" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     state.playersData = await resp.json();
 
@@ -1297,7 +1297,7 @@ async function init() {
   wireEvents();
   state.localImport = loadLocalImport();
   try {
-    const resp = await fetch("data/charts.json");
+    const resp = await fetch("data/charts.json", { cache: "no-cache" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const payload = await resp.json();
     state.charts = payload.charts || [];
