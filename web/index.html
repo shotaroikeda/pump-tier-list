@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=8" />
+    <link rel="stylesheet" href="styles.css?v=9" />
   </head>
   <body>
     <header class="header">
@@ -47,6 +47,21 @@
               <input type="checkbox" id="hide-rise" />
               <span>Hide RISE</span>
             </label>
+
+            <div class="sort-wrap mobile-only">
+              <label for="mobile-sort-by">Sort:</label>
+              <select id="mobile-sort-by">
+                <option value="median_chart_pumbility">Med. Chart Pumbility</option>
+                <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
+                <option value="my_pumbility">My Pumbility</option>
+                <option value="level">Level</option>
+                <option value="song_title">Chart</option>
+                <option value="avg_score">Avg Score</option>
+                <option value="min_score">Top-300 Floor</option>
+                <option value="score_count">Scores</option>
+              </select>
+              <button type="button" id="mobile-sort-dir" class="btn-dir" title="Toggle sort direction">Desc ▼</button>
+            </div>
           </div>
 
           <div class="pills-row">
@@ -196,6 +211,17 @@ uv run piu-export</code></pre>
                   <option value="a_only">Only A</option>
                 </select>
               </div>
+              <div class="sort-wrap mobile-only">
+                <label for="cmp-mobile-sort-by">Sort:</label>
+                <select id="cmp-mobile-sort-by">
+                  <option value="pumb_b" id="cmp-opt-b">Player B</option>
+                  <option value="pumb_a" id="cmp-opt-a">Player A</option>
+                  <option value="diff">Diff (B − A)</option>
+                  <option value="level">Level</option>
+                  <option value="song_title">Chart</option>
+                </select>
+                <button type="button" id="cmp-mobile-sort-dir" class="btn-dir" title="Toggle sort direction">Desc ▼</button>
+              </div>
             </div>
 
             <div class="stat-strip" id="cmp-stats"></div>
@@ -258,6 +284,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=10"></script>
+    <script src="app.js?v=11"></script>
   </body>
 </html>

@@ -768,6 +768,10 @@ tbody tr:last-child td {
   display: none;
 }
 
+.mobile-only {
+  display: none;
+}
+
 @media (max-width: 768px) {
   body {
     overflow-x: hidden;
@@ -860,6 +864,10 @@ tbody tr:last-child td {
 
   .hint-mobile {
     display: inline;
+  }
+
+  .mobile-only {
+    display: flex;
   }
 
   .cmp-controls {

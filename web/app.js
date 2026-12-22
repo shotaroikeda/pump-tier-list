@@ -154,6 +154,8 @@ const levelPillsEl = document.getElementById("level-pills");
 const searchEl = document.getElementById("search");
 const hideTop50El = document.getElementById("hide-top50");
 const hideRiseEl = document.getElementById("hide-rise");
+const mobileSortByEl = document.getElementById("mobile-sort-by");
+const mobileSortDirEl = document.getElementById("mobile-sort-dir");
 
 // Progress tab refs
 const progressEmptyEl = document.getElementById("progress-empty");
@@ -174,6 +176,10 @@ const cmpP1El = document.getElementById("cmp-p1");
 const cmpP2El = document.getElementById("cmp-p2");
 const cmpSwapEl = document.getElementById("cmp-swap");
 const cmpFilterEl = document.getElementById("cmp-filter");
+const cmpMobileSortByEl = document.getElementById("cmp-mobile-sort-by");
+const cmpMobileSortDirEl = document.getElementById("cmp-mobile-sort-dir");
+const cmpOptAEl = document.getElementById("cmp-opt-a");
+const cmpOptBEl = document.getElementById("cmp-opt-b");
 const cmpHideRiseEl = document.getElementById("cmp-hide-rise");
 const cmpShowP1El = document.getElementById("cmp-show-p1");
 const playersDatalistEl = document.getElementById("players-datalist");
@@ -360,6 +366,8 @@ function updateActivePills() {
 }
 
 function updateSortIndicators() {
+  mobileSortByEl.value = state.sortBy;
+  mobileSortDirEl.textContent = state.sortDir === "desc" ? "Desc ▼" : "Asc ▲";
   for (const th of document.querySelectorAll("#view-charts th.sortable")) {
     const isActive = th.dataset.sort === state.sortBy;
     th.classList.toggle("sort-active", isActive);
@@ -1111,6 +1119,8 @@ function renderSimilarSection() {
 }
 
 function updateCompareSortIndicators() {
+  cmpMobileSortByEl.value = state.cmpSortBy;
+  cmpMobileSortDirEl.textContent = state.cmpSortDir === "desc" ? "Desc ▼" : "Asc ▲";
   for (const th of document.querySelectorAll("#view-compare th.sortable")) {
     const isActive = th.dataset.csort === state.cmpSortBy;
     th.classList.toggle("sort-active", isActive);
@@ -1143,6 +1153,8 @@ function renderCompare() {
   const metaB = getPlayerDisplayMeta(p2);
   cmpThAEl.textContent = metaA.label;
   cmpThBEl.textContent = metaB.label;
+  cmpOptAEl.textContent = metaA.label;
+  cmpOptBEl.textContent = metaB.label;
 
   const mapA = getPlayerScoreMap(p1);
   const mapB = getPlayerScoreMap(p2);
@@ -1664,6 +1676,17 @@ function wireEvents() {
     renderCharts();
   });
 
+  mobileSortByEl.addEventListener("change", () => {
+    state.sortBy = mobileSortByEl.value;
+    state.sortDir = state.sortBy === "song_title" ? "asc" : "desc";
+    renderCharts();
+  });
+
+  mobileSortDirEl.addEventListener("click", () => {
+    state.sortDir = state.sortDir === "desc" ? "asc" : "desc";
+    renderCharts();
+  });
+
   for (const th of document.querySelectorAll("#view-charts th.sortable")) {
     th.addEventListener("click", () => {
       const key = th.dataset.sort;
@@ -1747,6 +1770,15 @@ function wireEvents() {
   }
   cmpFilterEl.addEventListener("change", () => {
     state.cmpFilter = cmpFilterEl.value;
+    renderCompare();
+  });
+  cmpMobileSortByEl.addEventListener("change", () => {
+    state.cmpSortBy = cmpMobileSortByEl.value;
+    state.cmpSortDir = state.cmpSortBy === "song_title" ? "asc" : "desc";
+    renderCompare();
+  });
+  cmpMobileSortDirEl.addEventListener("click", () => {
+    state.cmpSortDir = state.cmpSortDir === "desc" ? "asc" : "desc";
     renderCompare();
   });
   for (const th of document.querySelectorAll("#view-compare th.sortable")) {
