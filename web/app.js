@@ -20,8 +20,21 @@ const GRADE_MAP = {
 };
 
 const VALID_PLATES = new Set(["RG", "FG", "TG", "MG", "SG", "EG", "UG", "PG"]);
+const VALID_MODES = new Set(["all", "singles", "doubles"]);
+const VALID_SORTS = new Set([
+  "avg_player_pumbility",
+  "avg_chart_pumbility",
+  "median_chart_pumbility",
+  "my_pumbility",
+  "level",
+  "song_title",
+  "avg_score",
+  "min_score",
+  "score_count",
+]);
 
 const state = {
+  initialized: false,
   charts: [],
   availableLevels: { singles: [], doubles: [] },
   serverMySummary: {},
@@ -31,6 +44,7 @@ const state = {
   lastLevel: { singles: null, doubles: null },
   search: "",
   hideTop50: false,
+  defaultSortBy: "avg_chart_pumbility",
   sortBy: "avg_chart_pumbility",
   sortDir: "desc",
 };
@@ -191,10 +205,88 @@ function updateSortIndicators() {
   }
 }
 
+function applyUrlParams() {
+  const params = new URLSearchParams(window.location.search);
+
+  const mode = params.get("mode");
+  if (mode && VALID_MODES.has(mode)) {
+    state.mode = mode;
+    for (const btn of document.querySelectorAll(".tab")) {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
+    }
+  }
+
+  for (const [param, type] of [
+    ["s", "singles"],
+    ["d", "doubles"],
+  ]) {
+    const raw = params.get(param);
+    if (!raw) continue;
+    const allowed = new Set(state.availableLevels[type]);
+    for (const part of raw.split(",")) {
+      const lvl = Number(part.trim());
+      if (Number.isInteger(lvl) && allowed.has(lvl)) {
+        state.levels[type].add(lvl);
+      }
+    }
+  }
+
+  const sort = params.get("sort");
+  if (sort && VALID_SORTS.has(sort)) {
+    state.sortBy = sort;
+    state.sortDir = sort === "song_title" ? "asc" : "desc";
+  }
+
+  const dir = params.get("dir");
+  if (dir === "asc" || dir === "desc") {
+    state.sortDir = dir;
+  }
+
+  const q = params.get("q");
+  if (q) {
+    state.search = q;
+    searchEl.value = q;
+  }
+
+  const hideTop50 = params.get("hideTop50");
+  if (hideTop50 === "1" || hideTop50 === "true") {
+    state.hideTop50 = true;
+    hideTop50El.checked = true;
+  }
+}
+
+function syncUrlParams() {
+  if (!state.initialized) return;
+  const params = new URLSearchParams();
+
+  if (state.mode !== "all") params.set("mode", state.mode);
+
+  const sLevels = [...state.levels.singles].sort((a, b) => a - b);
+  if (sLevels.length > 0) params.set("s", sLevels.join(","));
+
+  const dLevels = [...state.levels.doubles].sort((a, b) => a - b);
+  if (dLevels.length > 0) params.set("d", dLevels.join(","));
+
+  if (state.sortBy !== state.defaultSortBy) params.set("sort", state.sortBy);
+
+  const defaultDir = state.sortBy === "song_title" ? "asc" : "desc";
+  if (state.sortDir !== defaultDir) params.set("dir", state.sortDir);
+
+  const q = state.search.trim();
+  if (q) params.set("q", q);
+
+  if (state.hideTop50) params.set("hideTop50", "1");
+
+  const qs = params.toString();
+  const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+  history.replaceState(null, "", nextUrl);
+}
+
 function render() {
   renderMyBar();
   updateSortIndicators();
   updateActivePills();
+  syncUrlParams();
   const query = state.search.trim().toLowerCase();
 
   const rows = [];
@@ -475,13 +567,16 @@ async function init() {
     state.serverMySummary = payload.my_summary || {};
 
     const hasPlayerPumbility = state.charts.some((c) => c.avg_player_pumbility != null);
-    state.sortBy = hasPlayerPumbility ? "avg_player_pumbility" : "avg_chart_pumbility";
+    state.defaultSortBy = hasPlayerPumbility ? "avg_player_pumbility" : "avg_chart_pumbility";
+    state.sortBy = state.defaultSortBy;
     sortByEl.value = state.sortBy;
 
     const when = payload.generated_at ? payload.generated_at.replace("T", " ").replace("Z", " UTC") : "unknown";
     metaEl.textContent = `${fmtInt(payload.total_charts)} charts · ${fmtInt(payload.total_players)} players · ${fmtInt(payload.total_scores)} scores · Updated ${when}`;
 
     buildLevelPills();
+    applyUrlParams();
+    state.initialized = true;
     render();
   } catch {
     metaEl.textContent = "Dataset not loaded";
