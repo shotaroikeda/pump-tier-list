@@ -211,11 +211,11 @@ uv run piu-export</code></pre>
                 <thead>
                   <tr>
                     <th class="col-rank">#</th>
-                    <th class="col-song">Chart</th>
-                    <th class="col-lvl">Lv</th>
-                    <th class="col-num" id="cmp-th-a">Player A</th>
-                    <th class="col-num" id="cmp-th-b">Player B</th>
-                    <th class="col-num">Diff (B − A)</th>
+                    <th class="col-song sortable" data-csort="song_title">Chart</th>
+                    <th class="col-lvl sortable" data-csort="level">Lv</th>
+                    <th class="col-num sortable" id="cmp-th-a" data-csort="pumb_a">Player A</th>
+                    <th class="col-num sortable" id="cmp-th-b" data-csort="pumb_b">Player B</th>
+                    <th class="col-num sortable" data-csort="diff">Diff (B − A)</th>
                   </tr>
                 </thead>
                 <tbody id="cmp-rows"></tbody>
@@ -264,6 +264,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=8"></script>
+    <script src="app.js?v=9"></script>
   </body>
 </html>

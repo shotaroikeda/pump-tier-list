@@ -82,6 +82,7 @@ const GAUSS_SHRINKAGE = 10;
 const VALID_TABS = new Set(["charts", "progress", "compare"]);
 const VALID_MODES = new Set(["all", "singles", "doubles"]);
 const VALID_CMP_FILTERS = new Set(["all", "shared", "b_only", "a_only"]);
+const VALID_CMP_SORTS = new Set(["song_title", "level", "pumb_a", "pumb_b", "diff"]);
 const VALID_SORTS = new Set([
   "avg_chart_pumbility",
   "median_chart_pumbility",
@@ -124,6 +125,8 @@ const state = {
   cmpP2: "",
   cmpMode: "all",
   cmpFilter: "all",
+  cmpSortBy: "pumb_b",
+  cmpSortDir: "desc",
   cmpHideRise: false,
   cmpShowP1: false,
 };
@@ -416,6 +419,13 @@ function applyUrlParams() {
   if (cmode && VALID_MODES.has(cmode)) state.cmpMode = cmode;
   const cfilter = params.get("cfilter");
   if (cfilter && VALID_CMP_FILTERS.has(cfilter)) state.cmpFilter = cfilter;
+  const csort = params.get("csort");
+  if (csort && VALID_CMP_SORTS.has(csort)) {
+    state.cmpSortBy = csort;
+    state.cmpSortDir = csort === "song_title" ? "asc" : "desc";
+  }
+  const cdir = params.get("cdir");
+  if (cdir === "asc" || cdir === "desc") state.cmpSortDir = cdir;
 }
 
 function syncUrlParams() {
@@ -442,6 +452,9 @@ function syncUrlParams() {
     if (state.cmpP2) params.set("p2", state.cmpP2);
     if (state.cmpMode !== "all") params.set("cmode", state.cmpMode);
     if (state.cmpFilter !== "all") params.set("cfilter", state.cmpFilter);
+    if (state.cmpSortBy !== "pumb_b") params.set("csort", state.cmpSortBy);
+    const cmpDefaultDir = state.cmpSortBy === "song_title" ? "asc" : "desc";
+    if (state.cmpSortDir !== cmpDefaultDir) params.set("cdir", state.cmpSortDir);
     if (state.cmpHideRise) params.set("hideRise", "1");
     if (state.cmpShowP1) params.set("showP1", "1");
   }
@@ -1053,6 +1066,17 @@ function renderSimilarSection() {
   }
 }
 
+function updateCompareSortIndicators() {
+  for (const th of document.querySelectorAll("#view-compare th.sortable")) {
+    const isActive = th.dataset.csort === state.cmpSortBy;
+    th.classList.toggle("sort-active", isActive);
+    th.setAttribute(
+      "aria-sort",
+      isActive ? (state.cmpSortDir === "asc" ? "ascending" : "descending") : "none"
+    );
+  }
+}
+
 function renderCompare() {
   if (!state.playersData) return;
   compareEmptyEl.hidden = true;
@@ -1060,6 +1084,7 @@ function renderCompare() {
   syncUrlParams();
 
   renderSimilarSection();
+  updateCompareSortIndicators();
 
   for (const btn of document.querySelectorAll(".cmode-tab")) {
     btn.classList.toggle("active", btn.dataset.cmode === state.cmpMode);
@@ -1105,14 +1130,37 @@ function renderCompare() {
     rows.push({ c, a, b, diff });
   }
 
-  rows.sort((x, y) => {
+  const dir = state.cmpSortDir === "asc" ? 1 : -1;
+  const fallbackTieBreak = (x, y) => {
     const xb = x.b ? x.b.pumbility : -1;
     const yb = y.b ? y.b.pumbility : -1;
     if (xb !== yb) return yb - xb;
     const xa = x.a ? x.a.pumbility : -1;
     const ya = y.a ? y.a.pumbility : -1;
     if (xa !== ya) return ya - xa;
-    return y.diff - x.diff;
+    return x.c.song_title.localeCompare(y.c.song_title);
+  };
+  const getCmpVal = (item) => {
+    if (state.cmpSortBy === "pumb_a") return item.a ? item.a.pumbility : null;
+    if (state.cmpSortBy === "pumb_b") return item.b ? item.b.pumbility : null;
+    if (state.cmpSortBy === "diff") return item.a && item.b ? item.diff : null;
+    return item.c[state.cmpSortBy];
+  };
+
+  rows.sort((x, y) => {
+    if (state.cmpSortBy === "song_title") {
+      return x.c.song_title.localeCompare(y.c.song_title) * dir || y.c.level - x.c.level;
+    }
+    if (state.cmpSortBy === "level") {
+      return (x.c.level - y.c.level) * dir || fallbackTieBreak(x, y);
+    }
+    const av = getCmpVal(x);
+    const bv = getCmpVal(y);
+    if (av == null && bv == null) return fallbackTieBreak(x, y);
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    if (av !== bv) return (av - bv) * dir;
+    return fallbackTieBreak(x, y);
   });
 
   cmpStatsEl.innerHTML = `
@@ -1667,6 +1715,18 @@ function wireEvents() {
     state.cmpFilter = cmpFilterEl.value;
     renderCompare();
   });
+  for (const th of document.querySelectorAll("#view-compare th.sortable")) {
+    th.addEventListener("click", () => {
+      const key = th.dataset.csort;
+      if (state.cmpSortBy === key) {
+        state.cmpSortDir = state.cmpSortDir === "desc" ? "asc" : "desc";
+      } else {
+        state.cmpSortBy = key;
+        state.cmpSortDir = key === "song_title" ? "asc" : "desc";
+      }
+      renderCompare();
+    });
+  }
 }
 
 async function init() {
