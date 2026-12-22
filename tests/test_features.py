@@ -378,6 +378,18 @@ def test_cluster_and_full_export(tmp_path: Path):
     assert rise_flags["DROP FRONT!ER"] is True
     assert rise_flags["Song 1"] is False
 
+    # Verify update_chart_piuscores_ids persists and exports into charts.json
+    conn2 = db.connect(db_path)
+    try:
+        db.update_chart_piuscores_ids(conn2, {"c0": "11111111-2222-3333-4444-555555555555"})
+    finally:
+        conn2.close()
+    export.export_static(db_path=db_path, out_dir=out_dir)
+    charts_json2 = json.loads((out_dir / "charts.json").read_text(encoding="utf-8"))
+    ps_by_no = {c["chart_no"]: c["piuscores_id"] for c in charts_json2["charts"]}
+    assert ps_by_no["c0"] == "11111111-2222-3333-4444-555555555555"
+    assert ps_by_no["c1"] is None
+
     progress_json = json.loads((out_dir / "progress.json").read_text(encoding="utf-8"))
     all_tl = progress_json["timelines"]["all"]
     assert len(all_tl) == 16

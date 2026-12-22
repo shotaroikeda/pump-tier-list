@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS charts (
     song_title TEXT NOT NULL,
     chart_type TEXT NOT NULL CHECK(chart_type IN ('singles', 'doubles')),
     level INTEGER NOT NULL,
+    piuscores_id TEXT,
     title_card_url TEXT,
     title_card_mime TEXT,
     title_card_base64 TEXT,
@@ -166,6 +167,9 @@ def connect(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA_SQL)
+    chart_cols = {r["name"] for r in conn.execute("PRAGMA table_info(charts)").fetchall()}
+    if "piuscores_id" not in chart_cols:
+        conn.execute("ALTER TABLE charts ADD COLUMN piuscores_id TEXT")
     return conn
 
 
@@ -613,3 +617,15 @@ def upsert_my_legacy_scores(conn: sqlite3.Connection, records: list[dict]) -> in
             rows,
         )
     return len(rows)
+
+
+def update_chart_piuscores_ids(conn: sqlite3.Connection, mapping: dict[str, str]) -> int:
+    """Batch-update charts.piuscores_id keyed by chart_no."""
+    if not mapping:
+        return 0
+    with conn:
+        conn.executemany(
+            "UPDATE charts SET piuscores_id = ? WHERE chart_no = ?",
+            [(uid, cno) for cno, uid in mapping.items()],
+        )
+    return len(mapping)

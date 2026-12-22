@@ -69,10 +69,6 @@ body {
   color: var(--muted);
 }
 
-.file-btn {
-  display: inline-block;
-}
-
 .container {
   max-width: 1280px;
   margin: 0 auto;
@@ -709,6 +705,104 @@ tbody tr:last-child td {
   color: var(--text);
 }
 
+/* PIU Scores modal */
+.modal {
+  width: min(440px, calc(100vw - 24px));
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+}
+
+.modal::backdrop {
+  background: rgba(5, 8, 15, 0.72);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.modal-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.modal-note a {
+  color: var(--accent);
+}
+
+.modal-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.modal-input {
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 0.9rem;
+}
+
+.modal-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-status {
+  font-size: 0.84rem;
+  color: var(--muted);
+  min-height: 1.2em;
+}
+
+.modal-status.error {
+  color: var(--neg);
+}
+
+.modal-status.ok {
+  color: var(--pos);
+}
+
+.modal-account {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 .hint-mobile {
   display: none;
 }
@@ -782,8 +876,7 @@ tbody tr:last-child td {
     font-size: 16px;
   }
 
-  .btn-dir,
-  .file-btn {
+  .btn-dir {
     min-height: 38px;
     display: inline-flex;
     align-items: center;

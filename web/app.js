@@ -1,25 +1,84 @@
-const IMPORT_STORAGE_KEY = "piu_local_my_pumbility_v1";
+const PIUSCORES_STORAGE_KEY = "piu_scores_sync_v1";
+const PIUSCORES_API_BASE = "https://piuscores.arroweclip.se";
 
-const GRADE_MAP = {
-  sss_p: "SSS+",
-  sss: "SSS",
-  ss_p: "SS+",
-  ss: "SS",
-  s_p: "S+",
-  s: "S",
-  aaa_p: "AAA+",
-  aaa: "AAA",
-  aa_p: "AA+",
-  aa: "AA",
-  a_p: "A+",
-  a: "A",
-  b: "B",
-  c: "C",
-  d: "D",
-  f: "F",
+const PLATE_NAME_MAP = {
+  "Rough Game": "RG",
+  "Fair Game": "FG",
+  "Talented Game": "TG",
+  "Marvelous Game": "MG",
+  "Superb Game": "SG",
+  "Extreme Game": "EG",
+  "Ultimate Game": "UG",
+  "Perfect Game": "PG",
 };
 
-const VALID_PLATES = new Set(["RG", "FG", "TG", "MG", "SG", "EG", "UG", "PG"]);
+const SCORE_FLOORS = [
+  [995000, "SSS+"],
+  [990000, "SSS"],
+  [985000, "SS+"],
+  [980000, "SS"],
+  [975000, "S+"],
+  [970000, "S"],
+  [960000, "AAA+"],
+  [950000, "AAA"],
+  [940000, "AA+"],
+  [920000, "AA"],
+  [900000, "A+"],
+  [800000, "A"],
+  [700000, "B"],
+  [600000, "C"],
+  [500000, "D"],
+];
+
+const DOUBLES_GRADE_MULTS = {
+  F: 1.0,
+  D: 1.1,
+  C: 1.2,
+  B: 1.25,
+  A: 1.3,
+  "A+": 1.35,
+  AA: 1.37,
+  "AA+": 1.39,
+  AAA: 1.41,
+  "AAA+": 1.43,
+  S: 1.45,
+  "S+": 1.46,
+  SS: 1.47,
+  "SS+": 1.48,
+  SSS: 1.49,
+  "SSS+": 1.5,
+};
+
+const SINGLES_GRADE_MULTS = {
+  ...DOUBLES_GRADE_MULTS,
+  F: 0.9,
+  D: 1.0,
+  C: 1.1,
+  B: 1.2,
+  A: 1.28,
+  "A+": 1.33,
+  AA: 1.36,
+};
+
+const DOUBLES_PLATE_BONUSES = {
+  RG: 0.0,
+  FG: 0.002,
+  TG: 0.004,
+  MG: 0.006,
+  SG: 0.008,
+  EG: 0.012,
+  UG: 0.016,
+  PG: 0.02,
+};
+
+const SINGLES_PLATE_BONUSES = {
+  ...DOUBLES_PLATE_BONUSES,
+  EG: 0.014,
+  UG: 0.017,
+};
+
+const GAUSS_SIGMA = 10000.0;
+const GAUSS_SHRINKAGE = 10;
 const VALID_TABS = new Set(["charts", "progress", "compare"]);
 const VALID_MODES = new Set(["all", "singles", "doubles"]);
 const VALID_SORTS = new Set([
@@ -38,9 +97,11 @@ const state = {
   initialized: false,
   tab: "charts",
   charts: [],
+  piuscoresChartMap: new Map(),
   availableLevels: { singles: [], doubles: [] },
   serverMySummary: {},
-  localImport: null,
+  piuscoresData: null,
+  piuscoresClusterCache: null,
   mode: "all",
   levels: { singles: new Set(), doubles: new Set() },
   lastLevel: { singles: null, doubles: null },
@@ -71,8 +132,17 @@ const state = {
 
 const metaEl = document.getElementById("meta");
 const myStatsEl = document.getElementById("my-stats");
-const importInputEl = document.getElementById("import-html");
+const openPiuscoresEl = document.getElementById("open-piuscores");
 const resetImportEl = document.getElementById("reset-import");
+const psModalEl = document.getElementById("piuscores-modal");
+const psCloseBtnEl = document.getElementById("ps-close-btn");
+const psTokenEl = document.getElementById("ps-token");
+const psIncludeP1El = document.getElementById("ps-include-p1");
+const psRememberTokenEl = document.getElementById("ps-remember-token");
+const psStatusEl = document.getElementById("ps-status");
+const psAccountInfoEl = document.getElementById("ps-account-info");
+const psSyncBtnEl = document.getElementById("ps-sync-btn");
+const psClearBtnEl = document.getElementById("ps-clear-btn");
 
 // Charts tab refs
 const emptyStateEl = document.getElementById("empty-state");
@@ -146,21 +216,23 @@ function riseTag(isRise) {
 }
 
 function getActiveSummary() {
-  const summarySource = state.localImport ? state.localImport.summary : state.serverMySummary;
+  const summarySource = state.piuscoresData ? state.piuscoresData.summary : state.serverMySummary;
   if (!summarySource) return null;
   return summarySource[state.mode] || summarySource.all || null;
 }
 
 function getMyChartInfo(chart) {
-  if (state.localImport) {
-    const key = chart.card_key ? `${chart.card_key}|${chart.chart_type}|${chart.level}` : null;
-    const entry = key ? state.localImport.entriesByKey[key] : null;
-    if (!entry) return { pumbility: null, grade: null, plate: null, pools: [] };
+  if (state.piuscoresData) {
+    const idx = chart.piuscores_id ? state.piuscoresChartMap.get(chart.piuscores_id) : undefined;
+    const entry = idx != null ? state.piuscoresData.p2Scores?.[String(idx)] : null;
+    if (!entry || entry[4] === false) {
+      return { pumbility: null, grade: null, plate: null, pools: [] };
+    }
     return {
-      pumbility: entry.pumbility,
-      grade: entry.grade,
-      plate: entry.plate,
-      pools: entry.pools || [],
+      pumbility: entry[1],
+      grade: entry[2],
+      plate: entry[3],
+      pools: state.piuscoresData.p2Top50Pools?.[String(idx)] || [],
     };
   }
   return {
@@ -173,13 +245,18 @@ function getMyChartInfo(chart) {
 
 function renderMyBar() {
   const summary = getActiveSummary();
-  resetImportEl.hidden = !state.localImport;
+  resetImportEl.hidden = !state.piuscoresData;
   if (!summary || summary.total == null) {
     myStatsEl.innerHTML = `<span class="muted">No personal scores loaded</span>`;
     return;
   }
   const modeLabel = state.mode === "all" ? "All" : state.mode === "singles" ? "Singles" : "Doubles";
-  const srcTag = state.localImport ? ` <span class="muted">(imported)</span>` : "";
+  let srcTag = "";
+  if (state.piuscoresData) {
+    const prof = state.piuscoresData.profile || {};
+    const who = prof.gameTag || prof.username || "PIU Scores";
+    srcTag = ` <span class="muted">(${escapeHtml(who)} · PIU Scores)</span>`;
+  }
   const titlePart = summary.title ? ` · <span class="muted">${escapeHtml(summary.title)}</span>` : "";
   const floorPart = summary.floor != null ? ` · Floor <strong>${fmtNum(summary.floor)}</strong>` : "";
   myStatsEl.innerHTML = `My ${modeLabel}: <strong>${fmtNum(summary.total)}</strong>${titlePart}${floorPart}${srcTag}`;
@@ -513,6 +590,10 @@ function renderCharts() {
 /* ==================== TAB 2: PROGRESS ==================== */
 
 async function ensureProgressLoaded() {
+  if (state.piuscoresData?.progress) {
+    renderProgress();
+    return;
+  }
   if (state.progressData) {
     renderProgress();
     return;
@@ -618,7 +699,7 @@ function renderProgressChart(points) {
 }
 
 function renderProgress() {
-  const data = state.progressData;
+  const data = state.piuscoresData?.progress || state.progressData;
   if (!data) return;
   const plays = data.recent_plays || [];
   if (plays.length === 0 && (data.timelines?.all || []).length === 0) {
@@ -718,12 +799,148 @@ async function ensurePlayersLoaded() {
   }
 }
 
+function getActiveClusterData() {
+  if (!state.playersData) return null;
+  if (!state.piuscoresData) return state.playersData.cluster || null;
+  if (state.piuscoresClusterCache) return state.piuscoresClusterCache;
+
+  const ps = state.piuscoresData;
+  const myTag = (ps.profile?.gameTag || "").trim();
+  const myScores = {};
+
+  for (const [idxStr, vals] of Object.entries(ps.p2Scores || {})) {
+    const score = vals[0];
+    if (score != null && score > 0) myScores[Number(idxStr)] = score;
+  }
+  for (const [idxStr, vals] of Object.entries(ps.p1Scores || {})) {
+    const idx = Number(idxStr);
+    const score = vals[0];
+    if (score != null && score > (myScores[idx] || 0)) myScores[idx] = score;
+  }
+
+  const myChartCount = Object.keys(myScores).length;
+  const myPumb = ps.summary?.all?.total ?? null;
+  const myTop50Set = new Set();
+  for (const [idxStr, pools] of Object.entries(ps.p2Top50Pools || {})) {
+    if (pools.includes("all")) myTop50Set.add(Number(idxStr));
+  }
+
+  const invTwoSigmaSq = 1.0 / (2.0 * GAUSS_SIGMA * GAUSS_SIGMA);
+  const candidates = [];
+  let totalPlayers = 0;
+
+  for (const [pid, rank, pumb] of state.playersData.players || []) {
+    if (myTag && pid === myTag) continue;
+    const peerList = state.playersData.top50?.[pid];
+    if (!peerList || peerList.length === 0) continue;
+    totalPlayers++;
+
+    let kSum = 0;
+    let nShared = 0;
+    let sharedTop50 = 0;
+    let newCount = 0;
+    for (const [idx, pScore, pPumb] of peerList) {
+      if (myTop50Set.has(idx)) {
+        sharedTop50++;
+        const myP2 = ps.p2Scores?.[String(idx)];
+        if (myP2 && pPumb > myP2[1]) newCount++;
+      } else {
+        newCount++;
+      }
+      const myScore = myScores[idx];
+      if (myScore != null && pScore > 0) {
+        const diff = pScore - myScore;
+        kSum += Math.exp(-(diff * diff) * invTwoSigmaSq);
+        nShared++;
+      }
+    }
+    if (nShared === 0) continue;
+    const simVal = Number((kSum / (nShared + GAUSS_SHRINKAGE)).toFixed(3));
+    if (simVal > 0) {
+      candidates.push([pid, rank, pumb, simVal, nShared, sharedTop50, newCount]);
+    }
+  }
+
+  candidates.sort((a, b) => (b[3] !== a[3] ? b[3] - a[3] : a[0].localeCompare(b[0])));
+  const similar = candidates.slice(0, 10).map(([pid, rank, pumb, sim, nShared, sharedTop50, newCount]) => ({
+    player_id: pid,
+    leaderboard_rank: rank,
+    leaderboard_pumbility: pumb,
+    similarity: sim,
+    shared_charts: nShared,
+    shared_top50: sharedTop50,
+    new_chart_count: newCount,
+  }));
+
+  state.piuscoresClusterCache = {
+    my_player_id: myTag || ps.profile?.username || null,
+    my_pumbility: myPumb,
+    my_chart_count: myChartCount,
+    total_players: totalPlayers,
+    sigma: GAUSS_SIGMA,
+    shrinkage: GAUSS_SHRINKAGE,
+    similar,
+    candidates,
+  };
+  return state.piuscoresClusterCache;
+}
+
 function getPlayerScoreMap(playerId) {
   const data = state.playersData;
   const map = new Map();
   if (!data) return map;
 
-  if (playerId === "ME" || (data.me?.player_id && playerId === data.me.player_id)) {
+  const psTag = state.piuscoresData?.profile?.gameTag;
+  const isMe =
+    playerId === "ME" ||
+    (psTag && playerId === psTag) ||
+    (!state.piuscoresData && data.me?.player_id && playerId === data.me.player_id);
+
+  if (isMe) {
+    if (state.piuscoresData) {
+      for (const [idxStr, vals] of Object.entries(state.piuscoresData.p2Scores || {})) {
+        if (vals[4] === false) continue;
+        map.set(Number(idxStr), {
+          score: vals[0],
+          pumbility: vals[1],
+          grade: vals[2],
+          plate: vals[3],
+          isPass: true,
+          isP1: false,
+          p2Score: null,
+        });
+      }
+      if (state.cmpShowP1) {
+        for (const [idxStr, vals] of Object.entries(state.piuscoresData.p1Scores || {})) {
+          const idx = Number(idxStr);
+          const [score, pumb, grade, plate, isPass] = vals;
+          const existing = map.get(idx);
+          if (!existing) {
+            map.set(idx, {
+              score,
+              pumbility: pumb,
+              grade,
+              plate,
+              isPass: isPass !== false,
+              isP1: true,
+              p2Score: null,
+            });
+          } else if (existing.score == null || score > existing.score) {
+            map.set(idx, {
+              score,
+              pumbility: pumb,
+              grade,
+              plate,
+              isPass: isPass !== false,
+              isP1: true,
+              p2Score: existing.score,
+            });
+          }
+        }
+      }
+      return map;
+    }
+
     for (const [idxStr, vals] of Object.entries(data.me?.scores || {})) {
       const idx = Number(idxStr);
       map.set(idx, {
@@ -776,7 +993,23 @@ function getPlayerScoreMap(playerId) {
 
 function getPlayerDisplayMeta(playerId) {
   const data = state.playersData;
-  if (playerId === "ME" || (data?.me?.player_id && playerId === data.me.player_id)) {
+  const ps = state.piuscoresData;
+  const psTag = ps?.profile?.gameTag;
+  const isMe =
+    playerId === "ME" ||
+    (psTag && playerId === psTag) ||
+    (!ps && data?.me?.player_id && playerId === data.me.player_id);
+
+  if (isMe) {
+    if (ps) {
+      const who = ps.profile?.gameTag || ps.profile?.username || "PIU Scores";
+      const sum = ps.summary?.[state.cmpMode] || ps.summary?.all || {};
+      return {
+        label: `ME (${who})`,
+        rank: sum.rank ?? ps.summary?.all?.rank ?? null,
+        pumbility: sum.total ?? null,
+      };
+    }
     const label = data?.me?.player_id ? `ME (${data.me.player_id})` : "ME";
     const meta = data?.me?.player_id ? state.playerMetaMap.get(data.me.player_id) : null;
     const pumb =
@@ -792,9 +1025,9 @@ function getPlayerDisplayMeta(playerId) {
 }
 
 function getFilteredSimilar() {
-  const cl = state.playersData?.cluster;
+  const cl = getActiveClusterData();
   if (!cl) return [];
-  const myPumb = cl.my_pumbility ?? state.playersData?.me?.total_all ?? null;
+  const myPumb = cl.my_pumbility ?? state.piuscoresData?.summary?.all?.total ?? state.playersData?.me?.total_all ?? null;
   const rawCands = cl.candidates || [];
 
   if (rawCands.length === 0) {
@@ -836,10 +1069,10 @@ function updateSimPresetHighlight() {
 }
 
 function renderSimilarSection() {
-  const cl = state.playersData?.cluster;
+  const cl = getActiveClusterData();
   if (!cl) return;
 
-  const myPumb = cl.my_pumbility ?? state.playersData?.me?.total_all ?? null;
+  const myPumb = cl.my_pumbility ?? state.piuscoresData?.summary?.all?.total ?? state.playersData?.me?.total_all ?? null;
   updateSimPresetHighlight();
   if (myPumb != null && (state.simPmin !== null || state.simPmax !== null)) {
     const lo = state.simPmin !== null ? fmtNum(myPumb + state.simPmin) : "any";
@@ -1025,125 +1258,382 @@ function renderCompare() {
     .join("");
 }
 
-/* ==================== LOCAL HTML IMPORT ==================== */
+/* ==================== PIU SCORES API SYNC ==================== */
 
-function parseSavedPumbilityHtml(htmlText) {
-  const doc = new DOMParser().parseFromString(htmlText, "text/html");
-  const selectedOpt = doc.querySelector('select[name="t"] option[selected]');
-  const tVal = selectedOpt ? selectedOpt.value : "";
-  const mode = tVal === "s" ? "singles" : tVal === "d" ? "doubles" : "all";
-
-  const totalEl = doc.querySelector(".pumbility_total_wrap .score");
-  const titleEl = doc.querySelector(".pumbility_total_wrap .title");
-  const totalRaw = totalEl ? totalEl.textContent.replace(/[^\d.]/g, "") : "";
-  const total = totalRaw ? Number(totalRaw) : null;
-  const title = titleEl ? titleEl.textContent.trim() : null;
-
-  const entries = [];
-  for (const li of doc.querySelectorAll(".rating_rangking_list_w ul.list2 > li")) {
-    const ball = li.querySelector(".stepBall_img_wrap");
-    if (!ball) continue;
-    const ballHtml = ball.outerHTML.toLowerCase();
-    if (ballHtml.includes("co_op") || ballHtml.includes("coop") || ballHtml.includes("/c_bg")) continue;
-    const chartType = ballHtml.includes("/s_bg")
-      ? "singles"
-      : ballHtml.includes("/d_bg")
-        ? "doubles"
-        : null;
-    if (!chartType) continue;
-
-    const digits = [];
-    for (const img of ball.querySelectorAll(".numw img")) {
-      const m = (img.getAttribute("src") || "").match(/_num_(\d)\.png/i);
-      if (m) digits.push(m[1]);
-    }
-    if (digits.length === 0) continue;
-    const level = Number(digits.join(""));
-
-    const topEl = li.querySelector(".top-wrap");
-    const style = topEl ? topEl.getAttribute("style") || "" : "";
-    const urlMatch = style.match(/url\(['"]?([^'")]+)['"]?\)/);
-    let cardKey = null;
-    if (urlMatch) {
-      try {
-        const u = new URL(urlMatch[1], "https://www.piugame.com");
-        cardKey = u.pathname.split("/").pop() || null;
-      } catch {
-        cardKey = null;
-      }
-    }
-    if (!cardKey) continue;
-
-    const gradeSrc = li.querySelector(".bottom-wrap .grade img")?.getAttribute("src") || "";
-    const gradeStem = gradeSrc.split("/").pop()?.split("?")[0].replace(/\.[^.]+$/, "").toLowerCase();
-    const grade = GRADE_MAP[gradeStem] || null;
-
-    const plateSrc = li.querySelector(".bottom-wrap .plate img")?.getAttribute("src") || "";
-    let plateStem = plateSrc.split("/").pop()?.split("?")[0].replace(/\.[^.]+$/, "").toLowerCase() || "";
-    if (plateStem.startsWith("s_")) plateStem = plateStem.slice(2);
-    const plate = VALID_PLATES.has(plateStem.toUpperCase()) ? plateStem.toUpperCase() : null;
-
-    const scoreRaw = li.querySelector(".bottom-wrap .score")?.textContent.replace(/[^\d.]/g, "") || "";
-    const pumbility = scoreRaw ? Number(scoreRaw) : null;
-    if (pumbility == null || Number.isNaN(pumbility)) continue;
-
-    entries.push({ key: `${cardKey}|${chartType}|${level}`, pumbility, grade, plate });
+function gradeFromScore(score) {
+  for (const [floor, grade] of SCORE_FLOORS) {
+    if (score >= floor) return grade;
   }
-
-  const floor = entries.length > 0 ? Math.min(...entries.map((e) => e.pumbility)) : null;
-  return { mode, summary: { total, title, floor, count: entries.length }, entries };
+  return "F";
 }
 
-function loadLocalImport() {
+function normalizePlate(rawPlate) {
+  if (!rawPlate) return null;
+  if (PLATE_NAME_MAP[rawPlate]) return PLATE_NAME_MAP[rawPlate];
+  const upper = String(rawPlate).trim().toUpperCase();
+  return Object.values(PLATE_NAME_MAP).includes(upper) ? upper : null;
+}
+
+function computePhoenix2Pumbility(level, chartType, score, grade, plate) {
+  if (!level || level < 10) return 0.0;
+  const isSingles = chartType === "singles";
+  const eff = isSingles ? level + 1 : level;
+  const base = 130 + 5 * eff + 5 * Math.max(0, eff - 24);
+  const resolvedGrade = grade || gradeFromScore(score);
+  const gTable = isSingles ? SINGLES_GRADE_MULTS : DOUBLES_GRADE_MULTS;
+  const gMult = gTable[resolvedGrade] ?? gTable.F;
+  const pTable = isSingles ? SINGLES_PLATE_BONUSES : DOUBLES_PLATE_BONUSES;
+  let pBonus = 0.0;
+  if (plate && pTable[plate] != null) {
+    pBonus = pTable[plate];
+  } else if (score === 1000000) {
+    pBonus = pTable.PG;
+  }
+  return Math.round(base * (gMult + pBonus) * 100) / 100;
+}
+
+function loadPiuscoresStorage() {
   try {
-    const raw = localStorage.getItem(IMPORT_STORAGE_KEY);
+    const raw = localStorage.getItem(PIUSCORES_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-async function handleImportFiles(fileList) {
-  const files = [...fileList];
-  if (files.length === 0) return;
-  const imported = state.localImport || { summary: {}, entriesByKey: {} };
-  let parsedAny = false;
-
-  for (const file of files) {
-    const text = await file.text();
-    const { mode, summary, entries } = parseSavedPumbilityHtml(text);
-    if (entries.length === 0) continue;
-    parsedAny = true;
-    imported.summary[mode] = summary;
-
-    for (const [k, v] of Object.entries(imported.entriesByKey)) {
-      v.pools = (v.pools || []).filter((m) => m !== mode);
-      if (v.pools.length === 0) delete imported.entriesByKey[k];
-    }
-    for (const e of entries) {
-      const existing = imported.entriesByKey[e.key];
-      const pools = existing ? [...new Set([...existing.pools, mode])] : [mode];
-      imported.entriesByKey[e.key] = {
-        pumbility: e.pumbility,
-        grade: e.grade,
-        plate: e.plate,
-        pools,
-      };
-    }
+function savePiuscoresStorage(payload) {
+  try {
+    localStorage.setItem(PIUSCORES_STORAGE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
   }
+}
 
-  if (parsedAny) {
-    state.localImport = imported;
-    try {
-      localStorage.setItem(IMPORT_STORAGE_KEY, JSON.stringify(imported));
-    } catch {
-      // Ignore storage quota errors
-    }
+function clearPiuscoresStorage() {
+  try {
+    localStorage.removeItem(PIUSCORES_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  state.piuscoresData = null;
+  state.piuscoresClusterCache = null;
+  psTokenEl.value = "";
+  setPsStatus("Cleared local PIU Scores data. Showing Invoker's default dataset.");
+  updatePsModalAccount();
+  refreshActiveView();
+}
+
+function setPsStatus(msg, kind = "") {
+  psStatusEl.textContent = msg;
+  psStatusEl.className = `modal-status${kind ? ` ${kind}` : ""}`;
+}
+
+function updatePsModalAccount() {
+  const ps = state.piuscoresData;
+  if (!ps) {
+    psAccountInfoEl.hidden = true;
+    psAccountInfoEl.textContent = "";
+    return;
+  }
+  const prof = ps.profile || {};
+  const who = [prof.gameTag, prof.username].filter(Boolean).join(" / ") || "Connected";
+  const synced = ps.syncedAt ? ps.syncedAt.replace("T", " ").slice(0, 16) + " UTC" : "";
+  const p2Count = Object.keys(ps.p2Scores || {}).length;
+  const p1Count = Object.keys(ps.p1Scores || {}).length;
+  psAccountInfoEl.hidden = false;
+  psAccountInfoEl.innerHTML =
+    `<strong>${escapeHtml(who)}</strong>` +
+    (ps.summary?.all?.total != null ? ` · Pumbility <strong>${fmtNum(ps.summary.all.total)}</strong>` : "") +
+    `<br/>${p2Count} P2 Lv.20+ charts · ${p1Count} P1 Lv.20+ charts` +
+    (synced ? ` · Synced ${escapeHtml(synced)}` : "");
+}
+
+function refreshActiveView() {
+  renderMyBar();
+  if (state.tab === "charts") {
     renderCharts();
-  } else {
-    alert("Could not find any pumbility.php entries in the selected HTML file(s).");
+  } else if (state.tab === "progress") {
+    ensureProgressLoaded();
+  } else if (state.tab === "compare") {
+    ensurePlayersLoaded();
   }
-  importInputEl.value = "";
+}
+
+async function psFetchJson(url, headers) {
+  let resp;
+  try {
+    resp = await fetch(url, { headers });
+  } catch {
+    throw new Error("Network error reaching piuscores.arroweclip.se.");
+  }
+  if (resp.status === 401 || resp.status === 403) {
+    throw new Error("Invalid or expired API token (HTTP " + resp.status + ").");
+  }
+  if (resp.status === 429) {
+    throw new Error("Rate limited by PIU Scores (HTTP 429). Wait a moment and retry.");
+  }
+  if (!resp.ok) {
+    throw new Error(`PIU Scores API error (HTTP ${resp.status}).`);
+  }
+  return resp.json();
+}
+
+async function psFetchAllPages(startUrl, headers, onPage) {
+  const all = [];
+  let url = startUrl;
+  let pages = 0;
+  while (url && pages < 50) {
+    const data = await psFetchJson(url, headers);
+    const items = data?.data || [];
+    all.push(...items);
+    pages++;
+    if (onPage) onPage(pages, all.length);
+    url = data?.next || null;
+  }
+  return all;
+}
+
+function buildTimelineFromScores(rows) {
+  const sorted = [...rows]
+    .filter((r) => !r.isBroken && r.recordedAt && r.pumbility > 0)
+    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+
+  const running = new Map();
+  let prevTotal = 0;
+  const points = [];
+  for (const r of sorted) {
+    if (r.pumbility <= (running.get(r.chartId) ?? -1)) continue;
+    running.set(r.chartId, r.pumbility);
+    const top50 = [...running.values()].sort((a, b) => b - a).slice(0, 50);
+    const total = Math.round(top50.reduce((s, v) => s + v, 0) * 100) / 100;
+    if (total > prevTotal) {
+      prevTotal = total;
+      const chart = r.idx != null ? state.charts[r.idx] : null;
+      points.push({
+        date: r.recordedAt,
+        total,
+        count: top50.length,
+        song_title: chart ? chart.song_title : `Chart ${r.chartId.slice(0, 8)}`,
+        chart_type: r.chartType,
+        level: chart ? chart.level : 0,
+        score: r.score,
+        grade: r.grade,
+        plate: r.plate,
+        chart_pumbility: Math.round(r.pumbility * 100) / 100,
+      });
+    }
+  }
+  return points;
+}
+
+async function syncFromPiuscores(rawToken, includeP1, rememberToken) {
+  const token = rawToken.trim();
+  if (!token) {
+    setPsStatus("Please enter your PIU Scores personal API token.", "error");
+    return;
+  }
+  const headers = { Authorization: `Basic ${btoa("me:" + token)}` };
+  psSyncBtnEl.disabled = true;
+  setPsStatus("Connecting to PIU Scores...");
+  try {
+    const tasks = [
+      psFetchJson(`${PIUSCORES_API_BASE}/api/v2/players/me`, headers),
+      psFetchJson(`${PIUSCORES_API_BASE}/api/v2/players/me/stats?mix=Phoenix2`, headers),
+      psFetchAllPages(`${PIUSCORES_API_BASE}/api/v2/players/me/scores?mix=Phoenix2&chartType=Single&limit=500`, headers),
+      psFetchAllPages(`${PIUSCORES_API_BASE}/api/v2/players/me/scores?mix=Phoenix2&chartType=Double&limit=500`, headers),
+      psFetchJson(`${PIUSCORES_API_BASE}/api/v2/players/me/journal?mix=Phoenix2&limit=100`, headers).catch(() => ({ data: [] })),
+    ];
+    if (includeP1) {
+      tasks.push(
+        psFetchAllPages(`${PIUSCORES_API_BASE}/api/v2/players/me/scores?mix=Phoenix&minLevel=18&limit=500`, headers)
+      );
+    }
+
+    setPsStatus("Fetching profile, Phoenix 2 scores" + (includeP1 ? ", and Phoenix 1 scores..." : "..."));
+    const results = await Promise.all(tasks);
+    const [profile, stats, p2Singles, p2Doubles, journalPage] = results;
+    const p1Raw = includeP1 ? results[5] || [] : [];
+
+    const allP2Rows = [
+      ...p2Singles.map((s) => ({
+        chartId: s.chartId,
+        idx: state.piuscoresChartMap.get(s.chartId) ?? null,
+        chartType: "singles",
+        score: s.score,
+        grade: s.letterGrade || (s.score != null ? gradeFromScore(s.score) : null),
+        plate: s.isBroken ? null : normalizePlate(s.plate),
+        isBroken: Boolean(s.isBroken),
+        pumbility: s.isBroken ? 0 : Number(s.pumbility || 0),
+        recordedAt: s.recordedAt || null,
+      })),
+      ...p2Doubles.map((s) => ({
+        chartId: s.chartId,
+        idx: state.piuscoresChartMap.get(s.chartId) ?? null,
+        chartType: "doubles",
+        score: s.score,
+        grade: s.letterGrade || (s.score != null ? gradeFromScore(s.score) : null),
+        plate: s.isBroken ? null : normalizePlate(s.plate),
+        isBroken: Boolean(s.isBroken),
+        pumbility: s.isBroken ? 0 : Number(s.pumbility || 0),
+        recordedAt: s.recordedAt || null,
+      })),
+    ];
+
+    const p2Scores = {};
+    for (const r of allP2Rows) {
+      if (r.idx == null || r.score == null || r.score <= 0) continue;
+      const key = String(r.idx);
+      const pumb = Math.round(r.pumbility * 100) / 100;
+      const prev = p2Scores[key];
+      if (!prev || r.score > prev[0]) {
+        p2Scores[key] = [r.score, pumb, r.grade, r.plate, !r.isBroken, r.recordedAt];
+      }
+    }
+
+    // Compute exact Top-50 pools across ALL passing P2 scores
+    const passingAll = allP2Rows.filter((r) => !r.isBroken && r.pumbility > 0).sort((a, b) => b.pumbility - a.pumbility);
+    const passingS = passingAll.filter((r) => r.chartType === "singles");
+    const passingD = passingAll.filter((r) => r.chartType === "doubles");
+    const topAll = passingAll.slice(0, 50);
+    const topS = passingS.slice(0, 50);
+    const topD = passingD.slice(0, 50);
+
+    const p2Top50Pools = {};
+    const addPool = (list, mode) => {
+      for (const r of list) {
+        if (r.idx == null) continue;
+        const key = String(r.idx);
+        if (!p2Top50Pools[key]) p2Top50Pools[key] = [];
+        if (!p2Top50Pools[key].includes(mode)) p2Top50Pools[key].push(mode);
+      }
+    };
+    addPool(topAll, "all");
+    addPool(topS, "singles");
+    addPool(topD, "doubles");
+
+    const floorOf = (list) => (list.length > 0 ? Math.round(list[list.length - 1].pumbility * 100) / 100 : null);
+    const summary = {
+      all: {
+        total: stats?.pumbility ?? null,
+        rank: stats?.estimatedPumbilityRank ?? null,
+        title: stats?.estimatedPumbilityRank ? `Est. #${stats.estimatedPumbilityRank}` : null,
+        floor: floorOf(topAll),
+        count: topAll.length,
+      },
+      singles: {
+        total: stats?.singlesPumbility ?? null,
+        rank: stats?.estimatedSinglesPumbilityRank ?? null,
+        title: stats?.estimatedSinglesPumbilityRank ? `Est. #${stats.estimatedSinglesPumbilityRank}` : null,
+        floor: floorOf(topS),
+        count: topS.length,
+      },
+      doubles: {
+        total: stats?.doublesPumbility ?? null,
+        rank: stats?.estimatedDoublesPumbilityRank ?? null,
+        title: stats?.estimatedDoublesPumbilityRank ? `Est. #${stats.estimatedDoublesPumbilityRank}` : null,
+        floor: floorOf(topD),
+        count: topD.length,
+      },
+    };
+
+    const p1Scores = {};
+    for (const s of p1Raw) {
+      const idx = state.piuscoresChartMap.get(s.chartId);
+      if (idx == null || !s.score || s.score <= 0) continue;
+      const chart = state.charts[idx];
+      const isPass = !s.isBroken;
+      const grade = s.letterGrade || gradeFromScore(s.score);
+      const plate = isPass ? normalizePlate(s.plate) : null;
+      const pumb = isPass ? computePhoenix2Pumbility(chart.level, chart.chart_type, s.score, grade, plate) : 0.0;
+      const key = String(idx);
+      const prev = p1Scores[key];
+      if (!prev || s.score > prev[0]) {
+        p1Scores[key] = [s.score, pumb, grade, plate, isPass, s.recordedAt || null];
+      }
+    }
+
+    const journalItems = journalPage?.data || [];
+    const recentPlays = journalItems
+      .map((j) => {
+        const idx = state.piuscoresChartMap.get(j.chartId);
+        const chart = idx != null ? state.charts[idx] : null;
+        if (!chart) return null;
+        const isPass = !j.isBroken;
+        const grade = j.letterGrade || (j.score != null ? gradeFromScore(j.score) : null);
+        const plate = isPass ? normalizePlate(j.plate) : null;
+        const judg = j.judgments || null;
+        return {
+          played_at: j.occurredAt || null,
+          song_title: chart.song_title,
+          chart_type: chart.chart_type,
+          level: chart.level,
+          score: j.score ?? null,
+          grade,
+          plate,
+          is_pass: isPass,
+          chart_pumbility: isPass && j.score != null ? computePhoenix2Pumbility(chart.level, chart.chart_type, j.score, grade, plate) : 0.0,
+          perfect: judg?.perfects ?? null,
+          great: judg?.greats ?? null,
+          good: judg?.goods ?? null,
+          bad: judg?.bads ?? null,
+          miss: judg?.misses ?? null,
+          source: "recently_played",
+        };
+      })
+      .filter(Boolean);
+
+    const timelines = {
+      all: buildTimelineFromScores(passingAll),
+      singles: buildTimelineFromScores(passingS),
+      doubles: buildTimelineFromScores(passingD),
+    };
+    const dates = allP2Rows.map((r) => r.recordedAt).filter(Boolean).sort();
+    const passedTotal = allP2Rows.filter((r) => !r.isBroken).length;
+
+    const payload = {
+      syncedAt: new Date().toISOString(),
+      token: rememberToken ? token : null,
+      includeP1,
+      profile: {
+        userId: profile?.userId || null,
+        username: profile?.username || null,
+        gameTag: profile?.gameTag || null,
+        country: profile?.country || null,
+      },
+      summary,
+      p2Scores,
+      p2Top50Pools,
+      p1Scores,
+      progress: {
+        summary: {
+          total_plays: recentPlays.length || allP2Rows.length,
+          total_best_scores: allP2Rows.length,
+          passed_plays: recentPlays.length ? recentPlays.filter((p) => p.is_pass).length : passedTotal,
+          first_date: dates[0] || null,
+          last_date: dates[dates.length - 1] || null,
+        },
+        timelines,
+        recent_plays: recentPlays,
+      },
+    };
+
+    state.piuscoresData = payload;
+    state.piuscoresClusterCache = null;
+    const saved = savePiuscoresStorage(payload);
+    updatePsModalAccount();
+    setPsStatus(
+      saved
+        ? `Synced ${Object.keys(p2Scores).length} P2 Lv.20+ charts${includeP1 ? ` and ${Object.keys(p1Scores).length} P1 charts` : ""}.`
+        : "Synced in memory (localStorage quota exceeded).",
+      "ok"
+    );
+    refreshActiveView();
+  } catch (err) {
+    setPsStatus(err instanceof Error ? err.message : "Sync failed.", "error");
+  } finally {
+    psSyncBtnEl.disabled = false;
+  }
 }
 
 /* ==================== WIRING & INIT ==================== */
@@ -1204,17 +1694,23 @@ function wireEvents() {
     });
   }
 
-  importInputEl.addEventListener("change", () => handleImportFiles(importInputEl.files));
-
-  resetImportEl.addEventListener("click", () => {
-    state.localImport = null;
-    try {
-      localStorage.removeItem(IMPORT_STORAGE_KEY);
-    } catch {
-      // Ignore
-    }
-    renderCharts();
+  openPiuscoresEl.addEventListener("click", () => {
+    const ps = state.piuscoresData;
+    if (ps?.token) psTokenEl.value = ps.token;
+    if (ps && typeof ps.includeP1 === "boolean") psIncludeP1El.checked = ps.includeP1;
+    setPsStatus("");
+    updatePsModalAccount();
+    psModalEl.showModal();
   });
+  psCloseBtnEl.addEventListener("click", () => psModalEl.close());
+  psModalEl.addEventListener("click", (ev) => {
+    if (ev.target === psModalEl) psModalEl.close();
+  });
+  psSyncBtnEl.addEventListener("click", () =>
+    syncFromPiuscores(psTokenEl.value, psIncludeP1El.checked, psRememberTokenEl.checked)
+  );
+  psClearBtnEl.addEventListener("click", clearPiuscoresStorage);
+  resetImportEl.addEventListener("click", clearPiuscoresStorage);
 
   // Progress tab events
   for (const btn of document.querySelectorAll(".pmode-tab")) {
@@ -1295,12 +1791,16 @@ function wireEvents() {
 
 async function init() {
   wireEvents();
-  state.localImport = loadLocalImport();
+  state.piuscoresData = loadPiuscoresStorage();
   try {
     const resp = await fetch("data/charts.json", { cache: "no-cache" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const payload = await resp.json();
     state.charts = payload.charts || [];
+    state.piuscoresChartMap.clear();
+    state.charts.forEach((c, idx) => {
+      if (c.piuscores_id) state.piuscoresChartMap.set(c.piuscores_id, idx);
+    });
     state.serverMySummary = payload.my_summary || {};
 
     const hasPlayerPumbility = state.charts.some((c) => c.avg_player_pumbility != null);

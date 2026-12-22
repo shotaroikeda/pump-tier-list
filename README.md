@@ -49,7 +49,7 @@ Then open `http://localhost:8000`.
 - **Progress tab:** Cumulative Top-50 Pumbility over time + recent plays with judgment breakdown.
 - **Compare tab:** Shrunk Gaussian score-closeness **"You are most like `<player>`"** top 10 similar players (`σ = 10,000`, `m = 10`, raw `[0, 1]` score) + searchable Player A vs Player B comparison dashboard.
 - Mode, pills, filters, active tab, comparison players, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility` or `?tab=compare&p1=ME&p2=...`) so views are directly shareable.
-- Other players can save their `my_page/pumbility.php` HTML (`All`, `?t=s`, `?t=d`) and load it with **Import HTML** in the header (direct browser requests are blocked by `piugame.com` CORS).
+- **PIU Scores sync:** Invoker's scores load statically by default. Click **PIU Scores** in the header and paste your personal API token from `piuscores.arroweclip.se/Account` to pull your Phoenix 2 (and optional Phoenix 1) scores, profile, progress timeline, and similarity matches directly in the browser (stored locally in `localStorage`).
 
 ## GitHub Pages
 

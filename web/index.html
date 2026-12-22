@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=2" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
     <header class="header">
@@ -14,13 +14,7 @@
       </div>
       <div class="my-bar" id="my-bar">
         <div class="my-stats" id="my-stats">No personal scores loaded</div>
-        <label
-          class="btn-dir file-btn"
-          title="Direct browser fetch is blocked by piugame.com CORS. Run `uv run piu-scrape --only-my-scores` or save pumbility.php HTML and import it here."
-        >
-          Import HTML
-          <input type="file" id="import-html" accept=".html,.htm" multiple hidden />
-        </label>
+        <button type="button" id="open-piuscores" class="btn-dir">PIU Scores</button>
         <button type="button" id="reset-import" class="btn-dir" hidden>Reset</button>
       </div>
     </header>
@@ -264,6 +258,44 @@ uv run piu-export</code></pre>
       </div>
     </main>
 
-    <script src="app.js?v=2"></script>
+    <dialog id="piuscores-modal" class="modal" aria-labelledby="ps-modal-title">
+      <div class="modal-head">
+        <h2 id="ps-modal-title">Connect PIU Scores</h2>
+        <button type="button" id="ps-close-btn" class="btn-dir" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-note">
+          Paste your personal API token from
+          <a href="https://piuscores.arroweclip.se/Account" target="_blank" rel="noopener noreferrer">piuscores.arroweclip.se/Account</a>.
+          Fetched scores and profile stay strictly in this browser's <code>localStorage</code>.
+        </p>
+        <label class="modal-label" for="ps-token">Personal API Token</label>
+        <input
+          type="password"
+          id="ps-token"
+          class="modal-input"
+          placeholder="Personal API token (UUID)..."
+          autocomplete="off"
+        />
+        <div class="modal-checks">
+          <label class="toggle-wrap">
+            <input type="checkbox" id="ps-include-p1" checked />
+            <span>Include Phoenix 1 scores</span>
+          </label>
+          <label class="toggle-wrap">
+            <input type="checkbox" id="ps-remember-token" checked />
+            <span>Remember token in localStorage</span>
+          </label>
+        </div>
+        <div id="ps-status" class="modal-status" role="status" aria-live="polite"></div>
+        <div id="ps-account-info" class="modal-account" hidden></div>
+        <div class="modal-actions">
+          <button type="button" id="ps-sync-btn" class="btn-primary">Sync Scores</button>
+          <button type="button" id="ps-clear-btn" class="btn-dir">Clear Local Data</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="app.js?v=3"></script>
   </body>
 </html>
