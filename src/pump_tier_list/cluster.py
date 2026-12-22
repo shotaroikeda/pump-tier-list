@@ -25,6 +25,15 @@ def _collect_my_raw_scores(conn, my_player_id: Optional[str]) -> dict[str, int]:
         if val > my_map.get(cno, 0):
             my_map[cno] = val
 
+    for row in conn.execute(
+        "SELECT chart_no, score FROM my_legacy_scores "
+        "WHERE chart_no IS NOT NULL AND score IS NOT NULL AND score > 0"
+    ).fetchall():
+        cno = row["chart_no"]
+        val = int(row["score"])
+        if val > my_map.get(cno, 0):
+            my_map[cno] = val
+
     if my_player_id:
         for row in conn.execute(
             "SELECT chart_no, score FROM scores "

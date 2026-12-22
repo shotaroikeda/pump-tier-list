@@ -156,6 +156,126 @@ def test_cosine_similarity_math(tmp_path: Path):
         conn.close()
 
 
+def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
+    db_path = tmp_path / "legacy.sqlite"
+    out_dir = tmp_path / "out"
+    conn = db.connect(db_path)
+    try:
+        db.set_my_profile(conn, "ME#0001")
+        db.upsert_players(
+            conn,
+            [
+                {
+                    "player_id": "ME#0001",
+                    "player_name": "ME",
+                    "player_tag": "#0001",
+                    "leaderboard_rank": 100,
+                    "leaderboard_pumbility": 17000.0,
+                },
+                {
+                    "player_id": "PEER#0002",
+                    "player_name": "PEER",
+                    "player_tag": "#0002",
+                    "leaderboard_rank": 90,
+                    "leaderboard_pumbility": 17100.0,
+                },
+            ],
+        )
+        for i in range(2):
+            db.upsert_chart_with_scores(
+                conn,
+                {
+                    "chart_no": f"c{i}",
+                    "song_title": f"Song {i}",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "title_card_url": f"https://www.piugame.com/data/song_img2/l{i}.png",
+                    "scores": [
+                        {
+                            "player_id": "PEER#0002",
+                            "player_name": "PEER",
+                            "player_tag": "#0002",
+                            "rank": 1,
+                            "score": 900_000,
+                            "grade": "S",
+                            "chart_pumbility": 340.0,
+                            "played_at": "2026-12-01 12:00:00 (GMT+9)",
+                        }
+                    ],
+                },
+            )
+        # P2 best only on c0 (lower score than legacy)
+        db.upsert_my_best_scores(
+            conn,
+            [
+                {
+                    "song_title": "Song 0",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "score": 800_000,
+                    "grade": "A",
+                    "plate": "RG",
+                    "is_pass": True,
+                    "chart_pumbility": 300.0,
+                    "played_at": "2026-12-01 10:00:00 (GMT+9)",
+                    "title_card_url": "https://www.piugame.com/data/song_img2/l0.png",
+                },
+            ],
+        )
+        # Legacy Phoenix 1: higher on c0 (1,000,000) and new chart c1 (1,000,000)
+        inserted = db.upsert_my_legacy_scores(
+            conn,
+            [
+                {
+                    "mix": "Phoenix",
+                    "chart_no": "c0",
+                    "song_title": "Song 0",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "score": 1_000_000,
+                    "grade": "SSS+",
+                    "plate": "PG",
+                    "is_pass": True,
+                    "chart_pumbility": 360.0,
+                    "recorded_at": "2025-10-17T02:01:31+00:00",
+                },
+                {
+                    "mix": "Phoenix",
+                    "chart_no": "c1",
+                    "song_title": "Song 1",
+                    "chart_type": "doubles",
+                    "level": 21,
+                    "score": 1_000_000,
+                    "grade": "SSS+",
+                    "plate": "PG",
+                    "is_pass": True,
+                    "chart_pumbility": 360.0,
+                    "recorded_at": "2025-10-17T02:02:31+00:00",
+                },
+            ],
+        )
+        assert inserted == 2
+
+        res = cluster.compute_similar_players(conn, top_n=10)
+        assert res["my_chart_count"] == 2
+        # Both vectors are parallel ([1.0, 1.0] vs [0.9, 0.9]) -> 100.0%
+        assert res["similar"][0]["similarity"] == 100.0
+        assert res["similar"][0]["shared_charts"] == 2
+    finally:
+        conn.close()
+
+    export.export_static(db_path=db_path, out_dir=out_dir)
+
+    charts_json = json.loads((out_dir / "charts.json").read_text(encoding="utf-8"))
+    by_no = {c["chart_no"]: c for c in charts_json["charts"]}
+    assert by_no["c0"]["my_pumbility"] == 300.0
+    assert by_no["c1"]["my_pumbility"] is None
+
+    progress_json = json.loads((out_dir / "progress.json").read_text(encoding="utf-8"))
+    titles_in_tl = {p["song_title"] for p in progress_json["timelines"]["all"]}
+    assert titles_in_tl == {"Song 0"}
+
+
 def test_cluster_and_full_export(tmp_path: Path):
     db_path = tmp_path / "full.sqlite"
     out_dir = tmp_path / "out"

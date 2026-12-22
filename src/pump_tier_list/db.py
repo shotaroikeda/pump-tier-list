@@ -115,6 +115,22 @@ CREATE TABLE IF NOT EXISTS my_play_history (
     PRIMARY KEY (played_at, song_title, chart_type, level)
 );
 
+CREATE TABLE IF NOT EXISTS my_legacy_scores (
+    mix TEXT NOT NULL,
+    chart_no TEXT NOT NULL REFERENCES charts(chart_no),
+    song_title TEXT NOT NULL,
+    chart_type TEXT NOT NULL CHECK(chart_type IN ('singles', 'doubles')),
+    level INTEGER NOT NULL,
+    score INTEGER NOT NULL,
+    grade TEXT,
+    plate TEXT,
+    is_pass INTEGER NOT NULL,
+    chart_pumbility REAL NOT NULL,
+    recorded_at TEXT,
+    updated_at TEXT,
+    PRIMARY KEY (mix, chart_no)
+);
+
 CREATE VIEW IF NOT EXISTS v_full_scores AS
 SELECT
     s.player_id,
@@ -546,6 +562,53 @@ def upsert_my_play_history(conn: sqlite3.Connection, records: list[dict]) -> int
                 miss = COALESCE(excluded.miss, my_play_history.miss),
                 source = excluded.source,
                 title_card_url = COALESCE(excluded.title_card_url, my_play_history.title_card_url)
+            """,
+            rows,
+        )
+    return len(rows)
+
+
+def upsert_my_legacy_scores(conn: sqlite3.Connection, records: list[dict]) -> int:
+    """Upsert imported legacy-mix scores (e.g. Phoenix 1) keyed by (mix, chart_no)."""
+    if not records:
+        return 0
+    now = utc_now_iso()
+    rows = [
+        (
+            r["mix"],
+            r["chart_no"],
+            r["song_title"],
+            r["chart_type"],
+            int(r["level"]),
+            int(r["score"]),
+            r.get("grade"),
+            r.get("plate"),
+            1 if r.get("is_pass") else 0,
+            float(r.get("chart_pumbility") or 0.0),
+            r.get("recorded_at"),
+            now,
+        )
+        for r in records
+    ]
+    with conn:
+        conn.executemany(
+            """
+            INSERT INTO my_legacy_scores (
+                mix, chart_no, song_title, chart_type, level,
+                score, grade, plate, is_pass, chart_pumbility,
+                recorded_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(mix, chart_no) DO UPDATE SET
+                song_title = excluded.song_title,
+                chart_type = excluded.chart_type,
+                level = excluded.level,
+                score = excluded.score,
+                grade = excluded.grade,
+                plate = excluded.plate,
+                is_pass = excluded.is_pass,
+                chart_pumbility = excluded.chart_pumbility,
+                recorded_at = COALESCE(excluded.recorded_at, my_legacy_scores.recorded_at),
+                updated_at = excluded.updated_at
             """,
             rows,
         )
