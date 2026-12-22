@@ -1,6 +1,7 @@
-"""Tests for RISE catalog, personal play history, dot-product similarity, and exports."""
+"""Tests for RISE catalog, personal play history, cosine similarity, and exports."""
 
 import json
+import math
 from pathlib import Path
 
 from pump_tier_list import cluster, db, export, rise, scraper
@@ -64,7 +65,7 @@ def test_parse_real_my_best_score_and_recently_played():
     assert recent[1]["plate"] == "TG"
 
 
-def test_dot_product_similarity_math(tmp_path: Path):
+def test_cosine_similarity_math(tmp_path: Path):
     conn = db.connect(tmp_path / "dot.sqlite")
     try:
         db.set_my_profile(conn, "ME#0001")
@@ -143,13 +144,14 @@ def test_dot_product_similarity_math(tmp_path: Path):
 
         res = cluster.compute_similar_players(conn, top_n=10)
         assert res["my_chart_count"] == 2
-        assert res["my_self_dot"] == round(1.0**2 + 0.9**2, 2)
         assert res["total_players"] == 1
         assert len(res["similar"]) == 1
-        # 1.0 * 0.8 + 0.9 * 0.5 + 0.0 * 0.99 = 1.25
-        assert res["similar"][0]["similarity"] == 1.25
+        # dot = 1.0*0.8 + 0.9*0.5 + 0.0*0.99 = 1.25
+        # ||me||^2 = 1.0^2 + 0.9^2 = 1.81; ||peer||^2 = 0.8^2 + 0.5^2 + 0.99^2 = 1.8701
+        expected_pct = round((1.25 / math.sqrt(1.81 * 1.8701)) * 100.0, 1)
+        assert res["similar"][0]["similarity"] == expected_pct
         assert res["similar"][0]["shared_charts"] == 2
-        assert res["candidates"] == [["PEER#0002", 90, 17100.0, 1.25, 2, 1, 2]]
+        assert res["candidates"] == [["PEER#0002", 90, 17100.0, expected_pct, 2, 1, 2]]
     finally:
         conn.close()
 
@@ -230,13 +232,12 @@ def test_cluster_and_full_export(tmp_path: Path):
         assert cl["my_player_id"] == "ME_ID#0001"
         assert cl["my_pumbility"] == 17500.0
         assert cl["my_chart_count"] == 16
-        assert cl["my_self_dot"] > 0
         assert len(cl["similar"]) == 10
         assert len(cl["candidates"]) >= 10
         assert all(p["player_id"] != "ME_ID#0001" for p in cl["similar"])
         sims = [p["similarity"] for p in cl["similar"]]
         assert sims == sorted(sims, reverse=True)
-        assert all(s > 0 for s in sims)
+        assert all(0.0 < s <= 100.0 for s in sims)
     finally:
         conn.close()
 

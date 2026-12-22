@@ -806,12 +806,12 @@ function renderSimilarSection() {
 
   clusterMetaEl.textContent =
     cl.my_chart_count
-      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores (max dot ${fmtNum(cl.my_self_dot)}) vs ${fmtInt(cl.total_players)} players`
+      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores vs ${fmtInt(cl.total_players)} players`
       : "";
 
   const similar = getFilteredSimilar();
   if (similar.length === 0) {
-    heroMatchEl.innerHTML = `<div><div class="hero-label">Score Dot-Product Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ to see matches.</div></div>`;
+    heroMatchEl.innerHTML = `<div><div class="hero-label">Cosine Similarity Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ to see matches.</div></div>`;
     similarGridEl.innerHTML = "";
     return;
   }
@@ -820,9 +820,9 @@ function renderSimilarSection() {
   const topDelta = top.delta != null ? ` (${fmtSigned(top.delta)})` : "";
   heroMatchEl.innerHTML = `
     <div>
-      <div class="hero-label">Closest Match (Score Dot Product)</div>
+      <div class="hero-label">Closest Match (Cosine Similarity)</div>
       <div class="hero-name">You are most like ${escapeHtml(top.player_id)}</div>
-      <div class="hero-sub">Dot ${fmtNum(top.similarity)} · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared · ${top.shared_top50 ?? 0} Top-50</div>
+      <div class="hero-sub">${top.similarity}% cosine sim · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared · ${top.shared_top50 ?? 0} Top-50</div>
     </div>
     <button type="button" class="btn-primary" id="hero-compare-btn">Compare Now</button>`;
 
@@ -844,7 +844,7 @@ function renderSimilarSection() {
         <button type="button" class="similar-card${active}" data-pid="${escapeHtml(p.player_id)}">
           <div class="sim-top">
             <span>${idx + 1}. ${escapeHtml(p.player_id)}</span>
-            <span class="sim-pct">${fmtNum(p.similarity)}</span>
+            <span class="sim-pct">${p.similarity}%</span>
           </div>
           <div class="sim-meta">#${fmtInt(p.leaderboard_rank)} · ${fmtNum(p.leaderboard_pumbility)}${deltaStr}</div>
           <div class="sim-meta">${p.shared_charts} shared · ${p.shared_top50 ?? 0} Top-50 · ${p.new_chart_count} new</div>

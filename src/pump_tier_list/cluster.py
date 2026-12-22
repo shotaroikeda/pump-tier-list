@@ -1,4 +1,4 @@
-"""Direct 1M-normalized score dot-product player similarity."""
+"""Direct cosine similarity on 1M-normalized score vectors."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Optional
 
 import numpy as np
 from scipy.sparse import csr_matrix
+from sklearn.preprocessing import normalize
 
 MAX_SCORE = 1_000_000.0
 
@@ -108,7 +109,7 @@ def compute_similar_players(
     top_n: int = 10,
     min_charts: int = 1,
 ) -> dict:
-    """Rank players by dot product of 1M-normalized score vectors (unplayed = 0)."""
+    """Rank players by cosine similarity of 1M-normalized score vectors (unplayed = 0)."""
     prof_row = conn.execute("SELECT player_id FROM my_profile WHERE id = 1").fetchone()
     my_player_id = prof_row["player_id"] if prof_row and prof_row["player_id"] else None
 
@@ -168,7 +169,6 @@ def compute_similar_players(
             "my_player_id": my_player_id,
             "my_pumbility": my_total_pumbility,
             "my_chart_count": len(my_vec_scores),
-            "my_self_dot": 0.0,
             "total_players": len(peer_ids),
             "similar": [],
             "candidates": [],
@@ -194,16 +194,15 @@ def compute_similar_players(
         dtype=np.float32,
     )
 
-    my_vec = matrix[0]
-    dot_scores = (matrix[1:] @ my_vec.T).toarray().ravel()
-    my_self_dot = round(float((my_vec @ my_vec.T).toarray()[0, 0]), 2)
+    normed = normalize(matrix, norm="l2", axis=1)
+    cos_sims = (normed[1:] @ normed[0].T).toarray().ravel()
 
     my_vec_keys = set(my_vec_scores.keys())
     ranked = []
     candidates = []
 
     for i, pid in enumerate(peer_ids):
-        dot_val = round(float(dot_scores[i]), 2)
+        sim_pct = round(max(0.0, float(cos_sims[i])) * 100.0, 1)
         peer_scores = peer_pumb_scores[pid]
         peer_top50 = sorted(peer_scores.items(), key=lambda kv: -kv[1])[:50]
         peer_top50_nos = [cno for cno, _ in peer_top50]
@@ -218,22 +217,22 @@ def compute_similar_players(
         meta = players_meta[pid]
         pumb = round(meta["pumbility"], 2)
         ranked.append((
-            -dot_val,
+            -sim_pct,
             pid,
             {
                 "player_id": pid,
                 "leaderboard_rank": meta["rank"],
                 "leaderboard_pumbility": pumb,
-                "similarity": dot_val,
+                "similarity": sim_pct,
                 "shared_charts": shared_charts,
                 "shared_top50": shared_top50,
                 "new_chart_count": len(recs),
                 "top_recommendations": recs[:5],
             },
         ))
-        if dot_val > 0:
+        if sim_pct > 0:
             candidates.append(
-                [pid, meta["rank"], pumb, dot_val, shared_charts, shared_top50, len(recs)]
+                [pid, meta["rank"], pumb, sim_pct, shared_charts, shared_top50, len(recs)]
             )
 
     ranked.sort(key=lambda item: (item[0], item[1]))
@@ -243,7 +242,6 @@ def compute_similar_players(
         "my_player_id": my_player_id,
         "my_pumbility": my_total_pumbility,
         "my_chart_count": len(my_vec_scores),
-        "my_self_dot": my_self_dot,
         "total_players": len(peer_ids),
         "similar": [item[2] for item in ranked[:top_n]],
         "candidates": candidates,
