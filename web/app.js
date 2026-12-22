@@ -64,6 +64,7 @@ const state = {
   cmpMode: "all",
   cmpFilter: "b_better",
   cmpHideRise: false,
+  cmpShowP1: false,
   simPmin: null,
   simPmax: null,
 };
@@ -108,6 +109,7 @@ const cmpP1El = document.getElementById("cmp-p1");
 const cmpP2El = document.getElementById("cmp-p2");
 const cmpSwapEl = document.getElementById("cmp-swap");
 const cmpHideRiseEl = document.getElementById("cmp-hide-rise");
+const cmpShowP1El = document.getElementById("cmp-show-p1");
 const playersDatalistEl = document.getElementById("players-datalist");
 const cmpStatsEl = document.getElementById("cmp-stats");
 const cmpThAEl = document.getElementById("cmp-th-a");
@@ -335,6 +337,11 @@ function applyUrlParams() {
     cmpHideRiseEl.checked = true;
   }
 
+  if (params.get("showP1") === "1" || params.get("showP1") === "true") {
+    state.cmpShowP1 = true;
+    cmpShowP1El.checked = true;
+  }
+
   const p1 = params.get("p1");
   if (p1) state.cmpP1 = p1;
   const p2 = params.get("p2");
@@ -378,6 +385,7 @@ function syncUrlParams() {
     if (state.cmpP2) params.set("p2", state.cmpP2);
     if (state.cmpMode !== "all") params.set("cmode", state.cmpMode);
     if (state.cmpHideRise) params.set("hideRise", "1");
+    if (state.cmpShowP1) params.set("showP1", "1");
     if (state.simPmin !== null) params.set("pmin", String(state.simPmin));
     if (state.simPmax !== null) params.set("pmax", String(state.simPmax));
   }
@@ -718,7 +726,43 @@ function getPlayerScoreMap(playerId) {
   if (playerId === "ME" || (data.me?.player_id && playerId === data.me.player_id)) {
     for (const [idxStr, vals] of Object.entries(data.me?.scores || {})) {
       const idx = Number(idxStr);
-      map.set(idx, { score: vals[0], pumbility: vals[1], grade: vals[2], plate: vals[3] });
+      map.set(idx, {
+        score: vals[0],
+        pumbility: vals[1],
+        grade: vals[2],
+        plate: vals[3],
+        isPass: true,
+        isP1: false,
+        p2Score: null,
+      });
+    }
+    if (state.cmpShowP1) {
+      for (const [idxStr, vals] of Object.entries(data.me?.legacy_scores || {})) {
+        const idx = Number(idxStr);
+        const [score, pumb, grade, plate, isPass] = vals;
+        const existing = map.get(idx);
+        if (!existing) {
+          map.set(idx, {
+            score,
+            pumbility: pumb,
+            grade,
+            plate,
+            isPass: isPass !== false,
+            isP1: true,
+            p2Score: null,
+          });
+        } else if (existing.score == null || score > existing.score) {
+          map.set(idx, {
+            score,
+            pumbility: pumb,
+            grade,
+            plate,
+            isPass: isPass !== false,
+            isP1: true,
+            p2Score: existing.score,
+          });
+        }
+      }
     }
     return map;
   }
@@ -880,6 +924,7 @@ function renderCompare() {
     btn.classList.toggle("active", btn.dataset.cfilter === state.cmpFilter);
   }
   cmpHideRiseEl.checked = state.cmpHideRise;
+  cmpShowP1El.checked = state.cmpShowP1;
 
   const p1 = state.cmpP1.trim();
   const p2 = state.cmpP2.trim();
@@ -939,10 +984,16 @@ function renderCompare() {
 
   const fmtCell = (entry) => {
     if (!entry) return "—";
-    const meta = [entry.grade, entry.plate, entry.score != null ? fmtInt(entry.score) : null]
+    const primary = `${entry.isPass === false ? '<span class="break-tag">BREAK</span>' : fmtNum(entry.pumbility)}${entry.isP1 ? ' <span class="p1-tag">P1</span>' : ""}`;
+    const meta = [
+      entry.grade,
+      entry.plate,
+      entry.score != null ? fmtInt(entry.score) : null,
+      entry.p2Score != null ? `P2: ${fmtInt(entry.p2Score)}` : null,
+    ]
       .filter(Boolean)
       .join(" · ");
-    return `${fmtNum(entry.pumbility)}${meta ? `<div class="sub">${escapeHtml(meta)}</div>` : ""}`;
+    return `${primary}${meta ? `<div class="sub">${escapeHtml(meta)}</div>` : ""}`;
   };
 
   cmpRowsEl.innerHTML = rows
@@ -1203,6 +1254,10 @@ function wireEvents() {
     state.cmpHideRise = cmpHideRiseEl.checked;
     state.hideRise = cmpHideRiseEl.checked;
     hideRiseEl.checked = state.hideRise;
+    renderCompare();
+  });
+  cmpShowP1El.addEventListener("change", () => {
+    state.cmpShowP1 = cmpShowP1El.checked;
     renderCompare();
   });
   for (const btn of document.querySelectorAll(".cmode-tab")) {

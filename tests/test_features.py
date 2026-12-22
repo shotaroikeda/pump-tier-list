@@ -275,6 +275,16 @@ def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
     titles_in_tl = {p["song_title"] for p in progress_json["timelines"]["all"]}
     assert titles_in_tl == {"Song 0"}
 
+    players_json = json.loads((out_dir / "players.json").read_text(encoding="utf-8"))
+    chart_nos = players_json["chart_nos"]
+    idx0 = str(chart_nos.index("c0"))
+    idx1 = str(chart_nos.index("c1"))
+    assert len(players_json["me"]["scores"]) == 1
+    assert players_json["me"]["scores"][idx0][0] == 800_000
+    assert len(players_json["me"]["legacy_scores"]) == 2
+    assert players_json["me"]["legacy_scores"][idx0][0] == 900_000
+    assert players_json["me"]["legacy_scores"][idx1][0] == 900_000
+
 
 def test_cluster_and_full_export(tmp_path: Path):
     db_path = tmp_path / "full.sqlite"

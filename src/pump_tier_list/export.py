@@ -190,6 +190,28 @@ def _build_players_payload(
         elif pumb > prev[1]:
             my_scores[idx] = [prev[0], pumb, row["grade"], row["plate"]]
 
+    my_legacy_scores: dict[int, list] = {}
+    for row in conn.execute(
+        """
+        SELECT chart_no, score, grade, plate, chart_pumbility, is_pass
+        FROM my_legacy_scores
+        WHERE chart_no IS NOT NULL AND score IS NOT NULL AND score > 0
+        """
+    ).fetchall():
+        idx = chart_idx_map.get(row["chart_no"])
+        if idx is None:
+            continue
+        pumb = round(float(row["chart_pumbility"]), 2)
+        prev = my_legacy_scores.get(idx)
+        if prev is None or int(row["score"]) > prev[0]:
+            my_legacy_scores[idx] = [
+                int(row["score"]),
+                pumb,
+                row["grade"],
+                row["plate"],
+                bool(row["is_pass"]),
+            ]
+
     my_top50: dict[str, list[list]] = {"all": [], "singles": [], "doubles": []}
     for mode in ("all", "singles", "doubles"):
         for row in conn.execute(
@@ -261,6 +283,7 @@ def _build_players_payload(
             "total_doubles": my_summary.get("doubles", {}).get("total"),
             "top50": my_top50,
             "scores": {str(k): v for k, v in my_scores.items()},
+            "legacy_scores": {str(k): v for k, v in my_legacy_scores.items()},
         },
         "cluster": cluster_data,
         "players": players_list,
