@@ -52,11 +52,6 @@ const sortDirEl = document.getElementById("sort-dir");
 const fmtInt = (val) => (val == null ? "—" : val.toLocaleString("en-US"));
 const fmtNum = (val) =>
   val == null ? "—" : val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtSigned = (val) => {
-  if (val == null) return "—";
-  const sign = val > 0 ? "+" : "";
-  return `${sign}${val.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-};
 
 function escapeHtml(text) {
   const div = document.createElement("div");
@@ -88,13 +83,6 @@ function getMyChartInfo(chart) {
     plate: chart.my_plate ?? null,
     pools: chart.in_my_pools || [],
   };
-}
-
-function computeGap(chart, myInfo, activeFloor) {
-  if (chart.avg_chart_pumbility == null) return null;
-  const baseline = myInfo.pumbility != null ? myInfo.pumbility : activeFloor;
-  if (baseline == null) return null;
-  return Number((chart.avg_chart_pumbility - baseline).toFixed(2));
 }
 
 function renderMyBar() {
@@ -189,7 +177,9 @@ function updateActivePills() {
 }
 
 function updateSortIndicators() {
-  sortByEl.value = state.sortBy;
+  if ([...sortByEl.options].some((o) => o.value === state.sortBy)) {
+    sortByEl.value = state.sortBy;
+  }
   sortDirEl.textContent = state.sortDir === "desc" ? "Desc" : "Asc";
   for (const th of document.querySelectorAll("th.sortable")) {
     const isActive = th.dataset.sort === state.sortBy;
@@ -205,8 +195,6 @@ function render() {
   renderMyBar();
   updateSortIndicators();
   updateActivePills();
-  const activeSummary = getActiveSummary();
-  const activeFloor = activeSummary ? activeSummary.floor : null;
   const query = state.search.trim().toLowerCase();
 
   const rows = [];
@@ -224,13 +212,11 @@ function render() {
       chart: c,
       myInfo,
       inActivePool,
-      gap: computeGap(c, myInfo, activeFloor),
     });
   }
 
   const dir = state.sortDir === "asc" ? 1 : -1;
   const getVal = (item) => {
-    if (state.sortBy === "gap") return item.gap;
     if (state.sortBy === "my_pumbility") return item.myInfo.pumbility;
     return item.chart[state.sortBy];
   };
@@ -261,7 +247,7 @@ function render() {
   emptyStateEl.hidden = true;
   tableWrapEl.hidden = false;
   rowsEl.innerHTML = rows
-    .map(({ chart: c, myInfo, inActivePool, gap }, idx) => {
+    .map(({ chart: c, myInfo, inActivePool }, idx) => {
       const prefix = c.chart_type === "singles" ? "S" : "D";
       const badgeClass = c.chart_type === "singles" ? "badge-singles" : "badge-doubles";
       const img = c.card
@@ -276,7 +262,6 @@ function render() {
         myInfo.pumbility != null
           ? `${fmtNum(myInfo.pumbility)}${myMeta ? `<div class="sub">${escapeHtml(myMeta)}</div>` : ""}`
           : "—";
-      const gapClass = gap == null ? "" : gap > 0 ? "gap-pos" : "gap-neg";
       const rowClass = inActivePool ? ' class="in-top50"' : "";
       return `
         <tr${rowClass}>
@@ -290,7 +275,6 @@ function render() {
           <td class="col-lvl"><span class="badge ${badgeClass}">${prefix}${c.level}</span></td>
           <td class="col-num" data-label="Avg Chart">${fmtNum(c.avg_chart_pumbility)}</td>
           <td class="col-num" data-label="My Pumb.">${myCell}</td>
-          <td class="col-num ${gapClass}" data-label="Gap">${fmtSigned(gap)}</td>
           <td class="col-num" data-label="Avg Player">${fmtNum(c.avg_player_pumbility)}${matchedNote}</td>
           <td class="col-num" data-label="Avg Score">${fmtInt(c.avg_score)}</td>
           <td class="col-num" data-label="Floor">${fmtInt(c.min_score)}</td>

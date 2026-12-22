@@ -285,15 +285,6 @@ tbody tr:hover {
   background: var(--surface-hover);
 }
 
-.gap-pos {
-  color: #4ade80;
-  font-weight: 600;
-}
-
-.gap-neg {
-  color: var(--muted);
-}
-
 .my-badge {
   display: inline-block;
   margin-left: 4px;

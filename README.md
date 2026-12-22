@@ -46,7 +46,7 @@ python3 -m http.server --directory web 8000
 
 Then open `http://localhost:8000`.
 - Click level pills to multi-select (or **Shift+click** for a range, e.g. `Lv.23` → Shift+click `Lv.25`).
-- Toggle **Hide Top 50** and sort by **Opportunity (Gap vs Avg)** to find charts above your current score or Top-50 floor.
+- Toggle **Hide Top 50** to find charts outside your current Top 50.
 - Other players can save their `my_page/pumbility.php` HTML (`All`, `?t=s`, `?t=d`) and load it with **Import HTML** in the header (direct browser requests are blocked by `piugame.com` CORS).
 
 ## GitHub Pages

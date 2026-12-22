@@ -50,15 +50,10 @@
           <div class="sort-wrap">
             <label for="sort-by">Sort:</label>
             <select id="sort-by">
-              <option value="song_title">Chart (Name)</option>
-              <option value="level">Level</option>
+              <option value="avg_player_pumbility">Avg Player Pumbility</option>
               <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
               <option value="my_pumbility">My Pumbility</option>
-              <option value="gap">Gap vs Avg</option>
-              <option value="avg_player_pumbility">Avg Player Pumbility</option>
-              <option value="avg_score">Avg Score</option>
-              <option value="min_score">Top-300 Floor</option>
-              <option value="score_count">Scores</option>
+              <option value="level">Level</option>
             </select>
             <button type="button" id="sort-dir" class="btn-dir" title="Toggle sort direction">
               Desc
@@ -91,13 +86,6 @@ uv run piu-export</code></pre>
                 <th class="col-lvl sortable" data-sort="level">Lv</th>
                 <th class="col-num sortable" data-sort="avg_chart_pumbility">Avg Chart Pumbility</th>
                 <th class="col-num sortable" data-sort="my_pumbility">My Pumbility</th>
-                <th
-                  class="col-num sortable"
-                  data-sort="gap"
-                  title="Avg Chart Pumbility minus your score on this chart (or minus your active mode Top-50 floor if not in your Top 50)"
-                >
-                  Gap vs Avg
-                </th>
                 <th class="col-num sortable" data-sort="avg_player_pumbility">Avg Player Pumbility</th>
                 <th class="col-num sortable" data-sort="avg_score">Avg Score</th>
                 <th class="col-num sortable" data-sort="min_score">Top-300 Floor</th>
