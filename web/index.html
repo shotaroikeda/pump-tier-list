@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=7" />
+    <link rel="stylesheet" href="styles.css?v=8" />
   </head>
   <body>
     <header class="header">
@@ -22,7 +22,6 @@
     <main class="container">
       <nav class="app-nav" role="tablist" aria-label="Views">
         <button type="button" class="nav-tab active" data-tab="charts">Charts</button>
-        <button type="button" class="nav-tab" data-tab="tierlist">Tier List</button>
         <button type="button" class="nav-tab" data-tab="progress">Progress</button>
         <button type="button" class="nav-tab" data-tab="compare">Compare</button>
       </nav>
@@ -54,20 +53,6 @@
               <input type="checkbox" id="hide-rise" />
               <span>Hide RISE</span>
             </label>
-
-            <div class="sort-wrap">
-              <label for="sort-by">Sort:</label>
-              <select id="sort-by">
-                <option value="avg_player_pumbility">Avg Player Pumbility</option>
-                <option value="avg_chart_pumbility">Avg Chart Pumbility</option>
-                <option value="median_chart_pumbility">Median Chart Pumbility</option>
-                <option value="my_pumbility">My Pumbility</option>
-                <option value="level">Level</option>
-              </select>
-              <button type="button" id="sort-dir" class="btn-dir" title="Toggle sort direction">
-                Desc
-              </button>
-            </div>
           </div>
 
           <div class="pills-row">
@@ -96,7 +81,6 @@ uv run piu-export</code></pre>
                   <th class="col-num sortable" data-sort="avg_chart_pumbility">Avg Chart Pumbility</th>
                   <th class="col-num sortable" data-sort="median_chart_pumbility">Med. Chart Pumbility</th>
                   <th class="col-num sortable" data-sort="my_pumbility">My Pumbility</th>
-                  <th class="col-num sortable" data-sort="avg_player_pumbility">Avg Player Pumbility</th>
                   <th class="col-num sortable" data-sort="avg_score">Avg Score</th>
                   <th class="col-num sortable" data-sort="min_score">Top-300 Floor</th>
                   <th class="col-num sortable" data-sort="score_count">Scores</th>
@@ -108,72 +92,7 @@ uv run piu-export</code></pre>
         </section>
       </div>
 
-      <!-- TAB 2: TIER LIST -->
-      <div id="view-tierlist" hidden>
-        <section class="controls" aria-label="Tier list controls">
-          <div class="control-row">
-            <div class="tabs" role="tablist" aria-label="Tier list mode">
-              <button type="button" class="tab tl-mode-tab active" data-tlmode="all">All</button>
-              <button type="button" class="tab tl-mode-tab" data-tlmode="singles">Singles</button>
-              <button type="button" class="tab tl-mode-tab" data-tlmode="doubles">Doubles</button>
-            </div>
-
-            <input
-              type="search"
-              id="tl-search"
-              class="search"
-              placeholder="Search song title..."
-              aria-label="Search song title in tier list"
-            />
-
-            <label class="toggle-wrap" title="Hide charts already in your Top 50 for the active mode">
-              <input type="checkbox" id="tl-hide-top50" />
-              <span>Hide Top 50</span>
-            </label>
-
-            <label class="toggle-wrap" title="Hide Steam-Link R!SE Vol.1 exclusive songs">
-              <input type="checkbox" id="tl-hide-rise" />
-              <span>Hide RISE</span>
-            </label>
-
-            <div class="sort-wrap">
-              <label for="tl-sort">Order:</label>
-              <select id="tl-sort">
-                <option value="median_desc">Median (High → Low)</option>
-                <option value="median_asc">Median (Low → High)</option>
-                <option value="median_mad_desc">Median − MAD-σ (High → Low)</option>
-                <option value="std_asc">Lowest Variance (Std)</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="pills-row">
-            <div class="level-pills" id="tl-level-pills" aria-label="Select tier list levels"></div>
-            <span class="pills-hint">
-              <span class="hint-desktop">Click to toggle · Shift+click for range</span>
-              <span class="hint-mobile">Tap levels to multi-select</span>
-            </span>
-          </div>
-        </section>
-
-        <section class="panel tl-panel">
-          <div class="tl-legend-row">
-            <div class="tl-legend" id="tl-legend">
-              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-dot"></span>Median</span>
-              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-mad"></span>± MAD-σ</span>
-              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-std"></span>± Std (√Var)</span>
-              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-my"></span>My Score</span>
-              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-floor"></span>My Top-50 Floor</span>
-            </div>
-            <span class="panel-sub" id="tl-summary"></span>
-          </div>
-
-          <div class="tl-axis-bar" id="tl-axis"></div>
-          <div class="tl-graph" id="tl-graph"></div>
-        </section>
-      </div>
-
-      <!-- TAB 3: PROGRESS -->
+      <!-- TAB 2: PROGRESS -->
       <div id="view-progress" hidden>
         <div class="empty" id="progress-empty" hidden>
           <p id="progress-empty-msg">Loading play history...</p>
@@ -235,8 +154,7 @@ uv run piu-export</code></pre>
           <section class="panel" id="similar-panel">
             <div class="hero-match" id="hero-match"></div>
             <div class="panel-head sub-head">
-              <h2>10 Most Similar Players (Gaussian Score Closeness)</h2>
-              <span class="panel-sub" id="cluster-meta"></span>
+              <h2>10 Most Similar Players</h2>
             </div>
             <div class="similar-grid" id="similar-grid"></div>
           </section>
@@ -275,11 +193,14 @@ uv run piu-export</code></pre>
                 <button type="button" class="tab cmode-tab" data-cmode="singles">Singles</button>
                 <button type="button" class="tab cmode-tab" data-cmode="doubles">Doubles</button>
               </div>
-              <div class="pill-group" id="cmp-filters">
-                <button type="button" class="pill active" data-cfilter="b_better">Missing / Higher in B</button>
-                <button type="button" class="pill" data-cfilter="shared">Shared</button>
-                <button type="button" class="pill" data-cfilter="a_only">Only in A</button>
-                <button type="button" class="pill" data-cfilter="all">All</button>
+              <div class="sort-wrap">
+                <label for="cmp-filter">Show:</label>
+                <select id="cmp-filter">
+                  <option value="all">All</option>
+                  <option value="shared">Both have scores</option>
+                  <option value="b_only">Only B</option>
+                  <option value="a_only">Only A</option>
+                </select>
               </div>
             </div>
 
@@ -343,6 +264,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=7"></script>
+    <script src="app.js?v=8"></script>
   </body>
 </html>
