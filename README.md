@@ -47,7 +47,7 @@ python3 -m http.server --directory web 8000
 Then open `http://localhost:8000`.
 - **Charts tab:** Independent Singles/Doubles level pills (click to toggle, **Shift+click** for range), **Hide Top 50**, and **Hide RISE** toggles.
 - **Progress tab:** Cumulative Top-50 Pumbility over time + recent plays with judgment breakdown.
-- **Compare tab:** Cosine similarity **"You are most like `<player>`"** top 10 similar players (L2-normalized 1M-scaled scores, unplayed = 0) + searchable Player A vs Player B comparison dashboard.
+- **Compare tab:** Shrunk Gaussian score-closeness **"You are most like `<player>`"** top 10 similar players (`σ = 15,000`, `m = 10`, raw `[0, 1]` score) + searchable Player A vs Player B comparison dashboard.
 - Mode, pills, filters, active tab, comparison players, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility` or `?tab=compare&p1=ME&p2=...`) so views are directly shareable.
 - Other players can save their `my_page/pumbility.php` HTML (`All`, `?t=s`, `?t=d`) and load it with **Import HTML** in the header (direct browser requests are blocked by `piugame.com` CORS).
 

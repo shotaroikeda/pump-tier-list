@@ -119,6 +119,7 @@ const fmtNum = (val) =>
   val == null
     ? "—"
     : Number(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtSim = (val) => (val == null ? "—" : Number(val).toFixed(3));
 const fmtSigned = (val) => {
   if (val == null) return "—";
   const sign = val > 0 ? "+" : "";
@@ -806,12 +807,12 @@ function renderSimilarSection() {
 
   clusterMetaEl.textContent =
     cl.my_chart_count
-      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores vs ${fmtInt(cl.total_players)} players`
+      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores vs ${fmtInt(cl.total_players)} players (σ=${cl.sigma ? `${cl.sigma / 1000}k` : "15k"}, m=${cl.shrinkage ?? 10})`
       : "";
 
   const similar = getFilteredSimilar();
   if (similar.length === 0) {
-    heroMatchEl.innerHTML = `<div><div class="hero-label">Cosine Similarity Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ to see matches.</div></div>`;
+    heroMatchEl.innerHTML = `<div><div class="hero-label">Score Closeness Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ to see matches.</div></div>`;
     similarGridEl.innerHTML = "";
     return;
   }
@@ -820,9 +821,9 @@ function renderSimilarSection() {
   const topDelta = top.delta != null ? ` (${fmtSigned(top.delta)})` : "";
   heroMatchEl.innerHTML = `
     <div>
-      <div class="hero-label">Closest Match (Cosine Similarity)</div>
+      <div class="hero-label">Closest Match (Gaussian Closeness)</div>
       <div class="hero-name">You are most like ${escapeHtml(top.player_id)}</div>
-      <div class="hero-sub">${top.similarity}% cosine sim · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared · ${top.shared_top50 ?? 0} Top-50</div>
+      <div class="hero-sub">Similarity ${fmtSim(top.similarity)} · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared · ${top.shared_top50 ?? 0} Top-50</div>
     </div>
     <button type="button" class="btn-primary" id="hero-compare-btn">Compare Now</button>`;
 
@@ -844,7 +845,7 @@ function renderSimilarSection() {
         <button type="button" class="similar-card${active}" data-pid="${escapeHtml(p.player_id)}">
           <div class="sim-top">
             <span>${idx + 1}. ${escapeHtml(p.player_id)}</span>
-            <span class="sim-pct">${p.similarity}%</span>
+            <span class="sim-pct">${fmtSim(p.similarity)}</span>
           </div>
           <div class="sim-meta">#${fmtInt(p.leaderboard_rank)} · ${fmtNum(p.leaderboard_pumbility)}${deltaStr}</div>
           <div class="sim-meta">${p.shared_charts} shared · ${p.shared_top50 ?? 0} Top-50 · ${p.new_chart_count} new</div>

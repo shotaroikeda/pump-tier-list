@@ -1,4 +1,4 @@
-"""Tests for RISE catalog, personal play history, cosine similarity, and exports."""
+"""Tests for RISE catalog, personal play history, Gaussian score closeness, and exports."""
 
 import json
 import math
@@ -65,8 +65,8 @@ def test_parse_real_my_best_score_and_recently_played():
     assert recent[1]["plate"] == "TG"
 
 
-def test_cosine_similarity_math(tmp_path: Path):
-    conn = db.connect(tmp_path / "dot.sqlite")
+def test_gaussian_closeness_math(tmp_path: Path):
+    conn = db.connect(tmp_path / "gauss.sqlite")
     try:
         db.set_my_profile(conn, "ME#0001")
         db.upsert_players(
@@ -88,7 +88,7 @@ def test_cosine_similarity_math(tmp_path: Path):
                 },
             ],
         )
-        for i, (peer_score, peer_pumb) in enumerate([(800_000, 300.0), (500_000, 200.0), (990_000, 350.0)]):
+        for i, (peer_score, peer_pumb) in enumerate([(980_000, 340.0), (955_000, 320.0), (990_000, 350.0)]):
             db.upsert_chart_with_scores(
                 conn,
                 {
@@ -111,7 +111,7 @@ def test_cosine_similarity_math(tmp_path: Path):
                     ],
                 },
             )
-        # c0 passed (1.0), c1 non-pass (0.9) — non-pass MUST count; c2 unplayed (0.0)
+        # c0 passed (diff=0 -> 1.0), c1 non-pass (diff=15k -> e^-1); c2 unplayed
         db.upsert_my_best_scores(
             conn,
             [
@@ -119,9 +119,9 @@ def test_cosine_similarity_math(tmp_path: Path):
                     "song_title": "Song 0",
                     "chart_type": "doubles",
                     "level": 21,
-                    "score": 1_000_000,
-                    "grade": "SSS+",
-                    "plate": "PG",
+                    "score": 980_000,
+                    "grade": "SS",
+                    "plate": "MG",
                     "is_pass": True,
                     "chart_pumbility": 350.0,
                     "played_at": "2026-12-01 10:00:00 (GMT+9)",
@@ -131,8 +131,8 @@ def test_cosine_similarity_math(tmp_path: Path):
                     "song_title": "Song 1",
                     "chart_type": "doubles",
                     "level": 21,
-                    "score": 900_000,
-                    "grade": "A",
+                    "score": 940_000,
+                    "grade": "AA+",
                     "plate": None,
                     "is_pass": False,
                     "chart_pumbility": 0.0,
@@ -145,13 +145,13 @@ def test_cosine_similarity_math(tmp_path: Path):
         res = cluster.compute_similar_players(conn, top_n=10)
         assert res["my_chart_count"] == 2
         assert res["total_players"] == 1
+        assert res["sigma"] == 15_000
+        assert res["shrinkage"] == 10
         assert len(res["similar"]) == 1
-        # dot = 1.0*0.8 + 0.9*0.5 + 0.0*0.99 = 1.25
-        # ||me||^2 = 1.0^2 + 0.9^2 = 1.81; ||peer||^2 = 0.8^2 + 0.5^2 + 0.99^2 = 1.8701
-        expected_pct = round((1.25 / math.sqrt(1.81 * 1.8701)) * 100.0, 1)
-        assert res["similar"][0]["similarity"] == expected_pct
+        expected = round((1.0 + math.exp(-1.0)) / (2 + 10), 3)
+        assert res["similar"][0]["similarity"] == expected
         assert res["similar"][0]["shared_charts"] == 2
-        assert res["candidates"] == [["PEER#0002", 90, 17100.0, expected_pct, 2, 1, 2]]
+        assert res["candidates"] == [["PEER#0002", 90, 17100.0, expected, 2, 1, 2]]
     finally:
         conn.close()
 
@@ -222,7 +222,7 @@ def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
                 },
             ],
         )
-        # Legacy Phoenix 1: higher on c0 (1,000,000) and new chart c1 (1,000,000)
+        # Legacy Phoenix 1: higher on c0 (900,000) and new chart c1 (900,000), matching PEER exactly
         inserted = db.upsert_my_legacy_scores(
             conn,
             [
@@ -232,11 +232,11 @@ def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
                     "song_title": "Song 0",
                     "chart_type": "doubles",
                     "level": 21,
-                    "score": 1_000_000,
-                    "grade": "SSS+",
-                    "plate": "PG",
+                    "score": 900_000,
+                    "grade": "AA",
+                    "plate": "RG",
                     "is_pass": True,
-                    "chart_pumbility": 360.0,
+                    "chart_pumbility": 340.0,
                     "recorded_at": "2025-10-17T02:01:31+00:00",
                 },
                 {
@@ -245,11 +245,11 @@ def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
                     "song_title": "Song 1",
                     "chart_type": "doubles",
                     "level": 21,
-                    "score": 1_000_000,
-                    "grade": "SSS+",
-                    "plate": "PG",
+                    "score": 900_000,
+                    "grade": "AA",
+                    "plate": "RG",
                     "is_pass": True,
-                    "chart_pumbility": 360.0,
+                    "chart_pumbility": 340.0,
                     "recorded_at": "2025-10-17T02:02:31+00:00",
                 },
             ],
@@ -258,8 +258,8 @@ def test_legacy_scores_used_in_similarity_only(tmp_path: Path):
 
         res = cluster.compute_similar_players(conn, top_n=10)
         assert res["my_chart_count"] == 2
-        # Both vectors are parallel ([1.0, 1.0] vs [0.9, 0.9]) -> 100.0%
-        assert res["similar"][0]["similarity"] == 100.0
+        # Both shared charts match exactly: (1.0 + 1.0) / (2 + 10) = 0.167
+        assert res["similar"][0]["similarity"] == round(2.0 / (2 + 10), 3)
         assert res["similar"][0]["shared_charts"] == 2
     finally:
         conn.close()
@@ -357,7 +357,7 @@ def test_cluster_and_full_export(tmp_path: Path):
         assert all(p["player_id"] != "ME_ID#0001" for p in cl["similar"])
         sims = [p["similarity"] for p in cl["similar"]]
         assert sims == sorted(sims, reverse=True)
-        assert all(0.0 < s <= 100.0 for s in sims)
+        assert all(0.0 < s < 1.0 for s in sims)
     finally:
         conn.close()
 

@@ -1,15 +1,13 @@
-"""Direct cosine similarity on 1M-normalized score vectors."""
+"""Shrunk Gaussian score-closeness player similarity (raw [0, 1] scale)."""
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from typing import Optional
 
-import numpy as np
-from scipy.sparse import csr_matrix
-from sklearn.preprocessing import normalize
-
-MAX_SCORE = 1_000_000.0
+DEFAULT_SIGMA = 15_000.0
+DEFAULT_SHRINKAGE = 10
 
 
 def _collect_my_raw_scores(conn, my_player_id: Optional[str]) -> dict[str, int]:
@@ -117,8 +115,10 @@ def compute_similar_players(
     chart_nos: Optional[list[str]] = None,
     top_n: int = 10,
     min_charts: int = 1,
+    sigma: float = DEFAULT_SIGMA,
+    shrinkage: int = DEFAULT_SHRINKAGE,
 ) -> dict:
-    """Rank players by cosine similarity of 1M-normalized score vectors (unplayed = 0)."""
+    """Rank players by shrunk Gaussian score closeness on [0, 1] scale."""
     prof_row = conn.execute("SELECT player_id FROM my_profile WHERE id = 1").fetchone()
     my_player_id = prof_row["player_id"] if prof_row and prof_row["player_id"] else None
 
@@ -127,14 +127,12 @@ def compute_similar_players(
         chart_nos = sorted(valid_charts)
     caller_idx_map = {cno: i for i, cno in enumerate(chart_nos)}
 
-    # Deterministic sorted column order for matrix construction
-    matrix_charts = sorted(cno for cno in chart_nos if cno in valid_charts)
-    matrix_idx_map = {cno: i for i, cno in enumerate(matrix_charts)}
+    valid_set = {cno for cno in chart_nos if cno in valid_charts}
 
     my_vec_scores = {
         cno: score
         for cno, score in _collect_my_raw_scores(conn, my_player_id).items()
-        if cno in matrix_idx_map
+        if cno in valid_set
     }
     my_pumb_best = _collect_my_pumbilities(conn, my_player_id)
     my_top50_set = _collect_my_top50(conn, my_pumb_best)
@@ -165,7 +163,7 @@ def compute_similar_players(
         if pid == my_player_id:
             continue
         cno = row["chart_no"]
-        if cno in matrix_idx_map:
+        if cno in valid_set:
             peer_raw_scores[pid][cno] = int(row["score"])
             peer_pumb_scores[pid][cno] = float(row["chart_pumbility"])
 
@@ -173,49 +171,38 @@ def compute_similar_players(
         pid for pid, smap in peer_raw_scores.items() if len(smap) >= min_charts
     )
 
-    if not peer_ids or not my_vec_scores or not matrix_charts:
+    if not peer_ids or not my_vec_scores or not valid_set:
         return {
             "my_player_id": my_player_id,
             "my_pumbility": my_total_pumbility,
             "my_chart_count": len(my_vec_scores),
             "total_players": len(peer_ids),
+            "sigma": int(sigma),
+            "shrinkage": int(shrinkage),
             "similar": [],
             "candidates": [],
         }
 
-    # Unplayed charts are implicitly 0.0 in the sparse CSR matrix
-    all_rows = [my_vec_scores] + [peer_raw_scores[pid] for pid in peer_ids]
-    row_indices: list[int] = []
-    col_indices: list[int] = []
-    values: list[float] = []
-
-    for r_idx, smap in enumerate(all_rows):
-        for cno, score in smap.items():
-            c_idx = matrix_idx_map.get(cno)
-            if c_idx is not None and score > 0:
-                row_indices.append(r_idx)
-                col_indices.append(c_idx)
-                values.append(min(score / MAX_SCORE, 1.0))
-
-    matrix = csr_matrix(
-        (values, (row_indices, col_indices)),
-        shape=(len(all_rows), len(matrix_charts)),
-        dtype=np.float32,
-    )
-
-    normed = normalize(matrix, norm="l2", axis=1)
-    cos_sims = (normed[1:] @ normed[0].T).toarray().ravel()
-
-    my_vec_keys = set(my_vec_scores.keys())
+    inv_sigma_sq = 1.0 / (sigma * sigma)
     ranked = []
     candidates = []
 
-    for i, pid in enumerate(peer_ids):
-        sim_pct = round(max(0.0, float(cos_sims[i])) * 100.0, 1)
+    for pid in peer_ids:
+        peer_raw = peer_raw_scores[pid]
+        shared_nos = [cno for cno in peer_raw if cno in my_vec_scores]
+        n_shared = len(shared_nos)
+        if n_shared == 0:
+            sim_val = 0.0
+        else:
+            k_sum = sum(
+                math.exp(-((peer_raw[cno] - my_vec_scores[cno]) ** 2) * inv_sigma_sq)
+                for cno in shared_nos
+            )
+            sim_val = round(k_sum / (n_shared + shrinkage), 3)
+
         peer_scores = peer_pumb_scores[pid]
         peer_top50 = sorted(peer_scores.items(), key=lambda kv: -kv[1])[:50]
         peer_top50_nos = [cno for cno, _ in peer_top50]
-        shared_charts = len(my_vec_keys.intersection(peer_raw_scores[pid].keys()))
         shared_top50 = len(my_top50_set.intersection(peer_top50_nos))
         recs = [
             caller_idx_map[cno]
@@ -226,22 +213,22 @@ def compute_similar_players(
         meta = players_meta[pid]
         pumb = round(meta["pumbility"], 2)
         ranked.append((
-            -sim_pct,
+            -sim_val,
             pid,
             {
                 "player_id": pid,
                 "leaderboard_rank": meta["rank"],
                 "leaderboard_pumbility": pumb,
-                "similarity": sim_pct,
-                "shared_charts": shared_charts,
+                "similarity": sim_val,
+                "shared_charts": n_shared,
                 "shared_top50": shared_top50,
                 "new_chart_count": len(recs),
                 "top_recommendations": recs[:5],
             },
         ))
-        if sim_pct > 0:
+        if sim_val > 0:
             candidates.append(
-                [pid, meta["rank"], pumb, sim_pct, shared_charts, shared_top50, len(recs)]
+                [pid, meta["rank"], pumb, sim_val, n_shared, shared_top50, len(recs)]
             )
 
     ranked.sort(key=lambda item: (item[0], item[1]))
@@ -252,6 +239,8 @@ def compute_similar_players(
         "my_pumbility": my_total_pumbility,
         "my_chart_count": len(my_vec_scores),
         "total_players": len(peer_ids),
+        "sigma": int(sigma),
+        "shrinkage": int(shrinkage),
         "similar": [item[2] for item in ranked[:top_n]],
         "candidates": candidates,
     }
