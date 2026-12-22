@@ -80,7 +80,7 @@ const SINGLES_PLATE_BONUSES = {
 const GAUSS_SIGMA = 10000.0;
 const GAUSS_SHRINKAGE = 10;
 const VALID_TABS = new Set(["charts", "tierlist", "progress", "compare"]);
-const VALID_TL_SORTS = new Set(["median_asc", "median_mad_asc", "median_desc", "std_asc"]);
+const VALID_TL_SORTS = new Set(["median_desc", "median_asc", "median_mad_desc", "std_asc"]);
 const VALID_MODES = new Set(["all", "singles", "doubles"]);
 const VALID_SORTS = new Set([
   "avg_player_pumbility",
@@ -133,7 +133,7 @@ const state = {
   tlMode: "all",
   tlLevels: { singles: new Set(), doubles: new Set() },
   tlLastLevel: { singles: null, doubles: null },
-  tlSort: "median_asc",
+  tlSort: "median_desc",
   tlSearch: "",
   tlHideTop50: false,
 };
@@ -511,7 +511,7 @@ function syncUrlParams() {
     if (sLevels.length > 0) params.set("s", sLevels.join(","));
     const dLevels = [...state.tlLevels.doubles].sort((a, b) => a - b);
     if (dLevels.length > 0) params.set("d", dLevels.join(","));
-    if (state.tlSort !== "median_asc") params.set("tlSort", state.tlSort);
+    if (state.tlSort !== "median_desc") params.set("tlSort", state.tlSort);
     const tq = state.tlSearch.trim();
     if (tq) params.set("q", tq);
     if (state.tlHideTop50) params.set("hideTop50", "1");
@@ -779,22 +779,22 @@ function renderTierList() {
   }
 
   items.sort((a, b) => {
-    if (state.tlSort === "median_mad_asc") {
+    if (state.tlSort === "median_mad_desc") {
       return (
-        (a.med - a.mad) - (b.med - b.mad) ||
-        (a.avg - a.std) - (b.avg - b.std) ||
-        a.med - b.med ||
+        (b.med - b.mad) - (a.med - a.mad) ||
+        (b.avg - b.std) - (a.avg - a.std) ||
+        b.med - a.med ||
         a.c.song_title.localeCompare(b.c.song_title)
       );
     }
-    if (state.tlSort === "median_desc") {
-      return b.med - a.med || b.avg - a.avg || a.c.song_title.localeCompare(b.c.song_title);
+    if (state.tlSort === "median_asc") {
+      return a.med - b.med || a.avg - b.avg || a.c.song_title.localeCompare(b.c.song_title);
     }
     if (state.tlSort === "std_asc") {
-      return a.std - b.std || a.med - b.med || a.c.song_title.localeCompare(b.c.song_title);
+      return a.std - b.std || b.med - a.med || a.c.song_title.localeCompare(b.c.song_title);
     }
-    // Default: median_asc (lowest -> highest median chart Pumbility)
-    return a.med - b.med || a.avg - b.avg || a.c.song_title.localeCompare(b.c.song_title);
+    // Default: median_desc (highest -> lowest median chart Pumbility)
+    return b.med - a.med || b.avg - a.avg || a.c.song_title.localeCompare(b.c.song_title);
   });
 
   const parts = [state.tlMode === "all" ? "All" : state.tlMode === "singles" ? "Singles" : "Doubles"];
@@ -805,7 +805,10 @@ function renderTierList() {
       parts.push([...state.tlLevels[type]].sort((a, b) => a - b).map((l) => `${p}${l}`).join(", "));
     }
   }
-  const dirLabel = state.tlSort === "median_desc" ? "High ↑ · Low ↓" : "Low ↑ · High ↓";
+  const dirLabel =
+    state.tlSort === "median_desc" || state.tlSort === "median_mad_desc"
+      ? "High ↑ · Low ↓"
+      : "Low ↑ · High ↓";
   tlSummaryEl.textContent = `${parts.join(" · ")} · ${items.length} charts (${dirLabel})`;
 
   if (items.length === 0) {

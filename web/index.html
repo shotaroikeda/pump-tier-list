@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
   </head>
   <body>
     <header class="header">
@@ -139,9 +139,9 @@ uv run piu-export</code></pre>
             <div class="sort-wrap">
               <label for="tl-sort">Order:</label>
               <select id="tl-sort">
-                <option value="median_asc">Median (Low → High)</option>
-                <option value="median_mad_asc">Median − MAD-σ (Low → High)</option>
                 <option value="median_desc">Median (High → Low)</option>
+                <option value="median_asc">Median (Low → High)</option>
+                <option value="median_mad_desc">Median − MAD-σ (High → Low)</option>
                 <option value="std_asc">Lowest Variance (Std)</option>
               </select>
             </div>
@@ -362,6 +362,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=5"></script>
+    <script src="app.js?v=6"></script>
   </body>
 </html>
