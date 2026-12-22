@@ -377,6 +377,10 @@ def test_cluster_and_full_export(tmp_path: Path):
     rise_flags = {c["song_title"]: c["is_rise"] for c in charts_json["charts"]}
     assert rise_flags["DROP FRONT!ER"] is True
     assert rise_flags["Song 1"] is False
+    sample_c = charts_json["charts"][0]
+    assert sample_c["mad_chart_pumbility"] is not None
+    assert sample_c["std_chart_pumbility"] is not None
+    assert sample_c["std_chart_pumbility"] > 0
 
     # Verify update_chart_piuscores_ids persists and exports into charts.json
     conn2 = db.connect(db_path)

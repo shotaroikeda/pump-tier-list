@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=3" />
+    <link rel="stylesheet" href="styles.css?v=4" />
   </head>
   <body>
     <header class="header">
@@ -22,6 +22,7 @@
     <main class="container">
       <nav class="app-nav" role="tablist" aria-label="Views">
         <button type="button" class="nav-tab active" data-tab="charts">Charts</button>
+        <button type="button" class="nav-tab" data-tab="tierlist">Tier List</button>
         <button type="button" class="nav-tab" data-tab="progress">Progress</button>
         <button type="button" class="nav-tab" data-tab="compare">Compare</button>
       </nav>
@@ -107,7 +108,68 @@ uv run piu-export</code></pre>
         </section>
       </div>
 
-      <!-- TAB 2: PROGRESS -->
+      <!-- TAB 2: TIER LIST -->
+      <div id="view-tierlist" hidden>
+        <section class="controls" aria-label="Tier list controls">
+          <div class="control-row">
+            <div class="tabs" role="tablist" aria-label="Tier list mode">
+              <button type="button" class="tab tl-mode-tab" data-tlmode="singles">Singles</button>
+              <button type="button" class="tab tl-mode-tab active" data-tlmode="doubles">Doubles</button>
+            </div>
+
+            <input
+              type="search"
+              id="tl-search"
+              class="search"
+              placeholder="Search song title..."
+              aria-label="Search song title in tier list"
+            />
+
+            <label class="toggle-wrap" title="Hide charts already in your Top 50 for the active mode">
+              <input type="checkbox" id="tl-hide-top50" />
+              <span>Hide Top 50</span>
+            </label>
+
+            <label class="toggle-wrap" title="Hide Steam-Link R!SE Vol.1 exclusive songs">
+              <input type="checkbox" id="tl-hide-rise" />
+              <span>Hide RISE</span>
+            </label>
+
+            <div class="sort-wrap">
+              <label for="tl-sort">Order:</label>
+              <select id="tl-sort">
+                <option value="median_mad">Median − MAD-σ (Default)</option>
+                <option value="median">Median Chart Pumbility</option>
+                <option value="avg_std">Avg − Std (Variance)</option>
+                <option value="std_asc">Lowest Variance (Std)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pills-row">
+            <div class="pill-group" id="tl-level-pills" aria-label="Select tier list level"></div>
+            <span class="pills-hint">Click level · Shift+click to combine</span>
+          </div>
+        </section>
+
+        <section class="panel tl-panel">
+          <div class="tl-legend-row">
+            <div class="tl-legend" id="tl-legend">
+              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-dot"></span>Median</span>
+              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-mad"></span>± MAD-σ</span>
+              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-std"></span>± Std (√Var)</span>
+              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-my"></span>My Score</span>
+              <span class="tl-leg-item"><span class="tl-swatch tl-swatch-floor"></span>My Top-50 Floor</span>
+            </div>
+            <span class="panel-sub" id="tl-summary"></span>
+          </div>
+
+          <div class="tl-axis-bar" id="tl-axis"></div>
+          <div class="tl-graph" id="tl-graph"></div>
+        </section>
+      </div>
+
+      <!-- TAB 3: PROGRESS -->
       <div id="view-progress" hidden>
         <div class="empty" id="progress-empty" hidden>
           <p id="progress-empty-msg">Loading play history...</p>
@@ -296,6 +358,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=3"></script>
+    <script src="app.js?v=4"></script>
   </body>
 </html>

@@ -46,6 +46,7 @@ python3 -m http.server --directory web 8000
 
 Then open `http://localhost:8000`.
 - **Charts tab:** Independent Singles/Doubles level pills (click to toggle, **Shift+click** for range), **Hide Top 50**, and **Hide RISE** toggles.
+- **Tier List tab:** Scrollable horizontal forest-plot graph per level (easiest at top → hardest at bottom) showing each chart's **Median Chart Pumbility**, `± MAD-σ`, `± Std` (variance), your score diamond, and your Top-50 floor line.
 - **Progress tab:** Cumulative Top-50 Pumbility over time + recent plays with judgment breakdown.
 - **Compare tab:** Shrunk Gaussian score-closeness **"You are most like `<player>`"** top 10 similar players (`σ = 10,000`, `m = 10`, raw `[0, 1]` score) + searchable Player A vs Player B comparison dashboard.
 - Mode, pills, filters, active tab, comparison players, and sort state sync to URL query params (e.g. `?mode=doubles&d=23,24,25&sort=median_chart_pumbility` or `?tab=compare&p1=ME&p2=...`) so views are directly shareable.

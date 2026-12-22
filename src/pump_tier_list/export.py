@@ -407,6 +407,16 @@ def export_static(db_path: Path = db.DEFAULT_DB_PATH, out_dir: Path = Path("web/
             chart_nos.append(cno)
             my_entry = my_by_chart.get(cno)
             in_my_pools = sorted(pools_by_chart.get(cno, set()))
+            cp_vals = chart_pumb_vals[cno]
+            if cp_vals:
+                med_cp = statistics.median(cp_vals)
+                mad_cp = round(statistics.median(abs(v - med_cp) for v in cp_vals) * 1.4826, 2)
+                std_cp = round(statistics.stdev(cp_vals), 2) if len(cp_vals) > 1 else 0.0
+                med_cp_rounded = round(med_cp, 2)
+            else:
+                med_cp_rounded = None
+                mad_cp = None
+                std_cp = None
             charts.append(
                 {
                     "chart_no": cno,
@@ -424,11 +434,9 @@ def export_static(db_path: Path = db.DEFAULT_DB_PATH, out_dir: Path = Path("web/
                         if row["avg_chart_pumbility"] is not None
                         else None
                     ),
-                    "median_chart_pumbility": (
-                        round(statistics.median(chart_pumb_vals[cno]), 2)
-                        if chart_pumb_vals[cno]
-                        else None
-                    ),
+                    "median_chart_pumbility": med_cp_rounded,
+                    "mad_chart_pumbility": mad_cp,
+                    "std_chart_pumbility": std_cp,
                     "avg_player_pumbility": (
                         round(row["avg_player_pumbility"], 2)
                         if row["avg_player_pumbility"] is not None
