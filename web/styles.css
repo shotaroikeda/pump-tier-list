@@ -384,6 +384,45 @@ select,
   gap: 10px;
 }
 
+.sim-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.sim-range-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.sim-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.sim-num-input {
+  width: 88px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-window {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
 .similar-card {
   background: var(--bg);
   border: 1px solid var(--border);
@@ -749,6 +788,12 @@ tbody tr:last-child td {
 
   .cmp-picker {
     flex: none;
+  }
+
+  .sim-num-input {
+    width: 84px;
+    min-height: 36px;
+    font-size: 16px;
   }
 
   .table-wrap {

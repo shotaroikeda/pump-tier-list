@@ -64,6 +64,9 @@ const state = {
   cmpMode: "all",
   cmpFilter: "b_better",
   cmpHideRise: false,
+  simPmin: null,
+  simPmax: null,
+  simSameCluster: true,
 };
 
 const metaEl = document.getElementById("meta");
@@ -98,6 +101,10 @@ const compareEmptyMsgEl = document.getElementById("compare-empty-msg");
 const compareContentEl = document.getElementById("compare-content");
 const heroMatchEl = document.getElementById("hero-match");
 const clusterMetaEl = document.getElementById("cluster-meta");
+const simPminEl = document.getElementById("sim-pmin");
+const simPmaxEl = document.getElementById("sim-pmax");
+const simSameClusterEl = document.getElementById("sim-same-cluster");
+const simWindowEl = document.getElementById("sim-window");
 const similarGridEl = document.getElementById("similar-grid");
 const cmpP1El = document.getElementById("cmp-p1");
 const cmpP2El = document.getElementById("cmp-p2");
@@ -335,6 +342,21 @@ function applyUrlParams() {
   if (p2) state.cmpP2 = p2;
   const cmode = params.get("cmode");
   if (cmode && VALID_MODES.has(cmode)) state.cmpMode = cmode;
+
+  const pmin = params.get("pmin");
+  if (pmin !== null && pmin !== "" && !Number.isNaN(Number(pmin))) {
+    state.simPmin = Number(pmin);
+    simPminEl.value = String(state.simPmin);
+  }
+  const pmax = params.get("pmax");
+  if (pmax !== null && pmax !== "" && !Number.isNaN(Number(pmax))) {
+    state.simPmax = Number(pmax);
+    simPmaxEl.value = String(state.simPmax);
+  }
+  if (params.get("sameCluster") === "0") {
+    state.simSameCluster = false;
+    simSameClusterEl.checked = false;
+  }
 }
 
 function syncUrlParams() {
@@ -361,6 +383,9 @@ function syncUrlParams() {
     if (state.cmpP2) params.set("p2", state.cmpP2);
     if (state.cmpMode !== "all") params.set("cmode", state.cmpMode);
     if (state.cmpHideRise) params.set("hideRise", "1");
+    if (state.simPmin !== null) params.set("pmin", String(state.simPmin));
+    if (state.simPmax !== null) params.set("pmax", String(state.simPmax));
+    if (!state.simSameCluster) params.set("sameCluster", "0");
   }
 
   const qs = params.toString();
@@ -728,22 +753,86 @@ function getPlayerDisplayMeta(playerId) {
   return { label: playerId || "—", rank: meta?.rank ?? null, pumbility: meta?.pumbility ?? null };
 }
 
+function getFilteredSimilar() {
+  const cl = state.playersData?.cluster;
+  if (!cl) return [];
+  const myPumb = cl.my_pumbility ?? state.playersData?.me?.total_all ?? null;
+  const rawCands = cl.candidates || [];
+
+  if (rawCands.length === 0) {
+    return cl.similar || [];
+  }
+
+  const matched = [];
+  for (const [pid, rank, pumb, cid, simPct, sharedVec, sharedTop50, newCount] of rawCands) {
+    if (state.simSameCluster && cl.my_cluster != null && cid !== cl.my_cluster) continue;
+    if (myPumb != null && pumb != null) {
+      const delta = pumb - myPumb;
+      if (state.simPmin !== null && delta < state.simPmin) continue;
+      if (state.simPmax !== null && delta > state.simPmax) continue;
+    }
+    matched.push({
+      player_id: pid,
+      leaderboard_rank: rank,
+      leaderboard_pumbility: pumb,
+      cluster_id: cid,
+      same_cluster: cid === cl.my_cluster,
+      similarity: simPct,
+      shared_charts: sharedVec,
+      shared_top50: sharedTop50,
+      new_chart_count: newCount,
+      delta: myPumb != null && pumb != null ? Number((pumb - myPumb).toFixed(2)) : null,
+    });
+  }
+
+  matched.sort((a, b) => {
+    if (b.similarity !== a.similarity) return b.similarity - a.similarity;
+    return a.player_id.localeCompare(b.player_id);
+  });
+  return matched.slice(0, 10);
+}
+
+function updateSimPresetHighlight() {
+  for (const btn of document.querySelectorAll("#sim-presets .pill")) {
+    const bpMin = btn.dataset.pmin === "" ? null : Number(btn.dataset.pmin);
+    const bpMax = btn.dataset.pmax === "" ? null : Number(btn.dataset.pmax);
+    btn.classList.toggle("active", bpMin === state.simPmin && bpMax === state.simPmax);
+  }
+}
+
 function renderSimilarSection() {
   const cl = state.playersData?.cluster;
-  const similar = cl?.similar || [];
+  if (!cl) return;
+
+  const myPumb = cl.my_pumbility ?? state.playersData?.me?.total_all ?? null;
+  updateSimPresetHighlight();
+  if (myPumb != null && (state.simPmin !== null || state.simPmax !== null)) {
+    const lo = state.simPmin !== null ? fmtNum(myPumb + state.simPmin) : "any";
+    const hi = state.simPmax !== null ? fmtNum(myPumb + state.simPmax) : "any";
+    simWindowEl.textContent = `Window: ${lo} – ${hi}`;
+  } else {
+    simWindowEl.textContent = myPumb != null ? `Base: ${fmtNum(myPumb)}` : "";
+  }
+
+  clusterMetaEl.textContent =
+    cl.my_cluster != null
+      ? `Cluster #${cl.my_cluster} (${cl.cluster_size} of ${fmtInt(cl.total_clustered_players)} players, k=${cl.k})`
+      : "";
+
+  const similar = getFilteredSimilar();
   if (similar.length === 0) {
-    heroMatchEl.innerHTML = `<div><div class="hero-label">K-Means Player Match</div><div class="hero-name">Not enough personal data</div><div class="hero-sub">Run <code>uv run piu-scrape --only-my-scores && uv run piu-export</code></div></div>`;
+    heroMatchEl.innerHTML = `<div><div class="hero-label">Spherical K-Means Match</div><div class="hero-name">No matches in this window</div><div class="hero-sub">Widen Min Δ / Max Δ or uncheck “Same cluster”.</div></div>`;
     similarGridEl.innerHTML = "";
-    clusterMetaEl.textContent = "";
     return;
   }
 
   const top = similar[0];
+  const topDelta = top.delta != null ? ` (${fmtSigned(top.delta)})` : "";
   heroMatchEl.innerHTML = `
     <div>
-      <div class="hero-label">K-Means Closest Match</div>
+      <div class="hero-label">Spherical K-Means Closest Match</div>
       <div class="hero-name">You are most like ${escapeHtml(top.player_id)}</div>
-      <div class="hero-sub">${top.similarity}% match · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)} Pumbility · ${top.shared_charts} shared · ${top.new_chart_count} charts to try</div>
+      <div class="hero-sub">${top.similarity}% cosine sim · Rank #${fmtInt(top.leaderboard_rank)} · ${fmtNum(top.leaderboard_pumbility)}${topDelta} · ${top.shared_charts} shared global · ${top.shared_top50 ?? 0} shared Top-50</div>
     </div>
     <button type="button" class="btn-primary" id="hero-compare-btn">Compare Now</button>`;
 
@@ -757,19 +846,18 @@ function renderSimilarSection() {
     document.getElementById("dashboard-panel")?.scrollIntoView({ behavior: "smooth" });
   });
 
-  clusterMetaEl.textContent = `Cluster #${cl.my_cluster} (${cl.cluster_size} of ${fmtInt(cl.total_clustered_players)} players, k=${cl.k})`;
-
   similarGridEl.innerHTML = similar
     .map((p, idx) => {
       const active = state.cmpP2 === p.player_id ? " active" : "";
+      const deltaStr = p.delta != null ? ` (${fmtSigned(p.delta)})` : "";
       return `
         <button type="button" class="similar-card${active}" data-pid="${escapeHtml(p.player_id)}">
           <div class="sim-top">
             <span>${idx + 1}. ${escapeHtml(p.player_id)}</span>
             <span class="sim-pct">${p.similarity}%</span>
           </div>
-          <div class="sim-meta">#${fmtInt(p.leaderboard_rank)} · ${fmtNum(p.leaderboard_pumbility)}</div>
-          <div class="sim-meta">${p.shared_charts} shared · ${p.new_chart_count} higher/new</div>
+          <div class="sim-meta">#${fmtInt(p.leaderboard_rank)} · ${fmtNum(p.leaderboard_pumbility)}${deltaStr}</div>
+          <div class="sim-meta">${p.shared_charts} shared global · ${p.shared_top50 ?? 0} Top-50 · ${p.new_chart_count} new</div>
         </button>`;
     })
     .join("");
@@ -1138,6 +1226,29 @@ function wireEvents() {
       renderCompare();
     });
   }
+  for (const btn of document.querySelectorAll("#sim-presets .pill")) {
+    btn.addEventListener("click", () => {
+      state.simPmin = btn.dataset.pmin === "" ? null : Number(btn.dataset.pmin);
+      state.simPmax = btn.dataset.pmax === "" ? null : Number(btn.dataset.pmax);
+      simPminEl.value = state.simPmin === null ? "" : String(state.simPmin);
+      simPmaxEl.value = state.simPmax === null ? "" : String(state.simPmax);
+      renderCompare();
+    });
+  }
+  simPminEl.addEventListener("input", () => {
+    const raw = simPminEl.value.trim();
+    state.simPmin = raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
+    renderCompare();
+  });
+  simPmaxEl.addEventListener("input", () => {
+    const raw = simPmaxEl.value.trim();
+    state.simPmax = raw === "" || Number.isNaN(Number(raw)) ? null : Number(raw);
+    renderCompare();
+  });
+  simSameClusterEl.addEventListener("change", () => {
+    state.simSameCluster = simSameClusterEl.checked;
+    renderCompare();
+  });
 }
 
 async function init() {

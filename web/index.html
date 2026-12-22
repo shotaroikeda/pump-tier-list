@@ -175,8 +175,31 @@ uv run piu-export</code></pre>
           <section class="panel" id="similar-panel">
             <div class="hero-match" id="hero-match"></div>
             <div class="panel-head sub-head">
-              <h2>10 Most Similar Players (K-Means)</h2>
+              <h2>10 Most Similar Players (Spherical K-Means)</h2>
               <span class="panel-sub" id="cluster-meta"></span>
+            </div>
+            <div class="sim-controls">
+              <div class="pill-group" id="sim-presets">
+                <button type="button" class="pill active" data-pmin="" data-pmax="">Any</button>
+                <button type="button" class="pill" data-pmin="-300" data-pmax="300">±300</button>
+                <button type="button" class="pill" data-pmin="-500" data-pmax="500">±500</button>
+                <button type="button" class="pill" data-pmin="0" data-pmax="500">+0 to +500</button>
+              </div>
+              <div class="sim-range-inputs">
+                <label class="sim-label">
+                  Min Δ
+                  <input type="number" id="sim-pmin" class="sim-num-input" step="50" placeholder="-500" />
+                </label>
+                <label class="sim-label">
+                  Max Δ
+                  <input type="number" id="sim-pmax" class="sim-num-input" step="50" placeholder="+500" />
+                </label>
+                <label class="toggle-wrap" title="Restrict matches to players in your Spherical K-Means cluster">
+                  <input type="checkbox" id="sim-same-cluster" checked />
+                  <span>Same cluster</span>
+                </label>
+                <span class="panel-sub sim-window" id="sim-window"></span>
+              </div>
             </div>
             <div class="similar-grid" id="similar-grid"></div>
           </section>

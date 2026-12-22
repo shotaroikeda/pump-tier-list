@@ -138,8 +138,11 @@ def test_cluster_and_full_export(tmp_path: Path):
 
         cl = cluster.compute_similar_players(conn, top_n=10, min_charts=10, n_clusters=3)
         assert cl["my_player_id"] == "ME_ID#0001"
+        assert cl["my_pumbility"] == 17500.0
         assert len(cl["similar"]) == 10
+        assert len(cl["candidates"]) >= 10
         assert all(p["player_id"] != "ME_ID#0001" for p in cl["similar"])
+        assert all(0.0 <= p["similarity"] <= 100.0 for p in cl["similar"])
     finally:
         conn.close()
 
