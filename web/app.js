@@ -80,7 +80,7 @@ const SINGLES_PLATE_BONUSES = {
 const GAUSS_SIGMA = 10000.0;
 const GAUSS_SHRINKAGE = 10;
 const VALID_TABS = new Set(["charts", "tierlist", "progress", "compare"]);
-const VALID_TL_SORTS = new Set(["median_mad", "median", "avg_std", "std_asc"]);
+const VALID_TL_SORTS = new Set(["median_asc", "median_mad_asc", "median_desc", "std_asc"]);
 const VALID_MODES = new Set(["all", "singles", "doubles"]);
 const VALID_SORTS = new Set([
   "avg_player_pumbility",
@@ -130,10 +130,10 @@ const state = {
   simPmin: null,
   simPmax: null,
   // Tier List tab
-  tlMode: "doubles",
-  tlLevels: new Set([23]),
-  tlLastLevel: 23,
-  tlSort: "median_mad",
+  tlMode: "all",
+  tlLevels: { singles: new Set(), doubles: new Set() },
+  tlLastLevel: { singles: null, doubles: null },
+  tlSort: "median_asc",
   tlSearch: "",
   tlHideTop50: false,
 };
@@ -456,22 +456,22 @@ function applyUrlParams() {
   }
 
   const tlMode = params.get("tlMode");
-  if (tlMode === "singles" || tlMode === "doubles") state.tlMode = tlMode;
+  if (tlMode && VALID_MODES.has(tlMode)) state.tlMode = tlMode;
   const tlSort = params.get("tlSort");
   if (tlSort && VALID_TL_SORTS.has(tlSort)) state.tlSort = tlSort;
-  const tlLv = params.get("tlLv");
-  if (tlLv !== null) {
-    state.tlLevels.clear();
-    if (tlLv !== "all" && tlLv !== "") {
-      const allowed = new Set(state.availableLevels[state.tlMode]);
-      for (const part of tlLv.split(",")) {
-        const lvl = Number(part.trim());
-        if (Number.isInteger(lvl) && allowed.has(lvl)) state.tlLevels.add(lvl);
-      }
-      if (state.tlLevels.size > 0) state.tlLastLevel = Math.max(...state.tlLevels);
-    }
-  }
   if (state.tab === "tierlist") {
+    for (const [param, type] of [
+      ["s", "singles"],
+      ["d", "doubles"],
+    ]) {
+      const raw = params.get(param);
+      if (!raw) continue;
+      const allowed = new Set(state.availableLevels[type]);
+      for (const part of raw.split(",")) {
+        const lvl = Number(part.trim());
+        if (Number.isInteger(lvl) && allowed.has(lvl)) state.tlLevels[type].add(lvl);
+      }
+    }
     if (q) {
       state.tlSearch = q;
       tlSearchEl.value = q;
@@ -506,13 +506,12 @@ function syncUrlParams() {
     if (state.hideTop50) params.set("hideTop50", "1");
     if (state.hideRise) params.set("hideRise", "1");
   } else if (state.tab === "tierlist") {
-    if (state.tlMode !== "doubles") params.set("tlMode", state.tlMode);
-    const lvs = [...state.tlLevels].sort((a, b) => a - b);
-    if (lvs.length === 0) params.set("tlLv", "all");
-    else if (!(state.tlMode === "doubles" && lvs.length === 1 && lvs[0] === 23)) {
-      params.set("tlLv", lvs.join(","));
-    }
-    if (state.tlSort !== "median_mad") params.set("tlSort", state.tlSort);
+    if (state.tlMode !== "all") params.set("tlMode", state.tlMode);
+    const sLevels = [...state.tlLevels.singles].sort((a, b) => a - b);
+    if (sLevels.length > 0) params.set("s", sLevels.join(","));
+    const dLevels = [...state.tlLevels.doubles].sort((a, b) => a - b);
+    if (dLevels.length > 0) params.set("d", dLevels.join(","));
+    if (state.tlSort !== "median_asc") params.set("tlSort", state.tlSort);
     const tq = state.tlSearch.trim();
     if (tq) params.set("q", tq);
     if (state.tlHideTop50) params.set("hideTop50", "1");
@@ -676,45 +675,56 @@ function tierColor(frac) {
 }
 
 function buildTierListPills() {
-  const levels = state.availableLevels[state.tlMode] || [];
-  const prefix = state.tlMode === "singles" ? "S" : "D";
   tlLevelPillsEl.innerHTML = "";
+  for (const type of ["singles", "doubles"]) {
+    const levels = state.availableLevels[type] || [];
+    if (levels.length === 0) continue;
 
-  const allBtn = document.createElement("button");
-  allBtn.type = "button";
-  allBtn.className = "pill";
-  allBtn.dataset.tllv = "";
-  allBtn.textContent = `All ${prefix}`;
-  allBtn.addEventListener("click", () => {
-    state.tlLevels.clear();
-    state.tlLastLevel = null;
-    updateTierListActivePills();
-    renderTierList();
-  });
-  tlLevelPillsEl.appendChild(allBtn);
+    const prefix = type === "singles" ? "S" : "D";
+    const group = document.createElement("div");
+    group.className = `pill-group pill-group-${type}`;
+    group.dataset.group = type;
 
-  for (const lvl of levels) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pill";
-    btn.dataset.tllv = String(lvl);
-    btn.textContent = `${prefix}${lvl}`;
-    btn.addEventListener("click", (ev) => {
-      if (ev.shiftKey && state.tlLastLevel != null) {
-        const lo = Math.min(state.tlLastLevel, lvl);
-        const hi = Math.max(state.tlLastLevel, lvl);
-        for (const candidate of levels) {
-          if (candidate >= lo && candidate <= hi) state.tlLevels.add(candidate);
-        }
-      } else {
-        state.tlLevels.clear();
-        state.tlLevels.add(lvl);
-      }
-      state.tlLastLevel = lvl;
+    const allBtn = document.createElement("button");
+    allBtn.type = "button";
+    allBtn.className = "pill";
+    allBtn.dataset.group = type;
+    allBtn.textContent = `All ${prefix}`;
+    allBtn.addEventListener("click", () => {
+      state.tlLevels[type].clear();
+      state.tlLastLevel[type] = null;
       updateTierListActivePills();
       renderTierList();
     });
-    tlLevelPillsEl.appendChild(btn);
+    group.appendChild(allBtn);
+
+    for (const lvl of levels) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pill";
+      btn.dataset.group = type;
+      btn.dataset.level = String(lvl);
+      btn.textContent = `${prefix}${lvl}`;
+      btn.addEventListener("click", (ev) => {
+        if (ev.shiftKey && state.tlLastLevel[type] != null) {
+          const lo = Math.min(state.tlLastLevel[type], lvl);
+          const hi = Math.max(state.tlLastLevel[type], lvl);
+          for (const candidate of levels) {
+            if (candidate >= lo && candidate <= hi) state.tlLevels[type].add(candidate);
+          }
+        } else if (state.tlLevels[type].has(lvl)) {
+          state.tlLevels[type].delete(lvl);
+        } else {
+          state.tlLevels[type].add(lvl);
+        }
+        state.tlLastLevel[type] = lvl;
+        updateTierListActivePills();
+        renderTierList();
+      });
+      group.appendChild(btn);
+    }
+
+    tlLevelPillsEl.appendChild(group);
   }
   updateTierListActivePills();
 }
@@ -723,11 +733,15 @@ function updateTierListActivePills() {
   for (const btn of document.querySelectorAll(".tl-mode-tab")) {
     btn.classList.toggle("active", btn.dataset.tlmode === state.tlMode);
   }
-  for (const btn of tlLevelPillsEl.querySelectorAll(".pill")) {
-    if (!btn.dataset.tllv) {
-      btn.classList.toggle("active", state.tlLevels.size === 0);
-    } else {
-      btn.classList.toggle("active", state.tlLevels.has(Number(btn.dataset.tllv)));
+  for (const group of tlLevelPillsEl.querySelectorAll(".pill-group")) {
+    const type = group.dataset.group;
+    group.hidden = state.tlMode !== "all" && state.tlMode !== type;
+    for (const btn of group.querySelectorAll(".pill")) {
+      if (!btn.dataset.level) {
+        btn.classList.toggle("active", state.tlLevels[type].size === 0);
+      } else {
+        btn.classList.toggle("active", state.tlLevels[type].has(Number(btn.dataset.level)));
+      }
     }
   }
 }
@@ -746,8 +760,9 @@ function renderTierList() {
 
   const items = [];
   for (const c of state.charts) {
-    if (c.chart_type !== state.tlMode) continue;
-    if (state.tlLevels.size > 0 && !state.tlLevels.has(c.level)) continue;
+    if (state.tlMode !== "all" && c.chart_type !== state.tlMode) continue;
+    const activeSet = state.tlLevels[c.chart_type];
+    if (activeSet && activeSet.size > 0 && !activeSet.has(c.level)) continue;
     if (c.median_chart_pumbility == null) continue;
     if (state.hideRise && c.is_rise) continue;
     if (q && !c.song_title.toLowerCase().includes(q)) continue;
@@ -764,33 +779,34 @@ function renderTierList() {
   }
 
   items.sort((a, b) => {
-    if (state.tlSort === "median") {
+    if (state.tlSort === "median_mad_asc") {
+      return (
+        (a.med - a.mad) - (b.med - b.mad) ||
+        (a.avg - a.std) - (b.avg - b.std) ||
+        a.med - b.med ||
+        a.c.song_title.localeCompare(b.c.song_title)
+      );
+    }
+    if (state.tlSort === "median_desc") {
       return b.med - a.med || b.avg - a.avg || a.c.song_title.localeCompare(b.c.song_title);
     }
-    if (state.tlSort === "avg_std") {
-      return (b.avg - b.std) - (a.avg - a.std) || b.med - a.med || a.c.song_title.localeCompare(b.c.song_title);
-    }
     if (state.tlSort === "std_asc") {
-      return a.std - b.std || b.med - a.med || a.c.song_title.localeCompare(b.c.song_title);
+      return a.std - b.std || a.med - b.med || a.c.song_title.localeCompare(b.c.song_title);
     }
-    // Default: median_mad (easiest = highest median - MAD-sigma)
-    return (
-      (b.med - b.mad) - (a.med - a.mad) ||
-      (b.avg - b.std) - (a.avg - a.std) ||
-      b.med - a.med ||
-      a.c.song_title.localeCompare(b.c.song_title)
-    );
+    // Default: median_asc (lowest -> highest median chart Pumbility)
+    return a.med - b.med || a.avg - b.avg || a.c.song_title.localeCompare(b.c.song_title);
   });
 
-  const prefix = state.tlMode === "singles" ? "S" : "D";
-  const lvDesc =
-    state.tlLevels.size === 0
-      ? `All ${prefix}`
-      : [...state.tlLevels]
-          .sort((a, b) => a - b)
-          .map((l) => `${prefix}${l}`)
-          .join(", ");
-  tlSummaryEl.textContent = `${lvDesc} · ${items.length} charts (Easiest ↑ → Hardest ↓)`;
+  const parts = [state.tlMode === "all" ? "All" : state.tlMode === "singles" ? "Singles" : "Doubles"];
+  for (const type of ["singles", "doubles"]) {
+    if (state.tlMode !== "all" && state.tlMode !== type) continue;
+    if (state.tlLevels[type].size > 0) {
+      const p = type === "singles" ? "S" : "D";
+      parts.push([...state.tlLevels[type]].sort((a, b) => a - b).map((l) => `${p}${l}`).join(", "));
+    }
+  }
+  const dirLabel = state.tlSort === "median_desc" ? "High ↑ · Low ↓" : "Low ↑ · High ↓";
+  tlSummaryEl.textContent = `${parts.join(" · ")} · ${items.length} charts (${dirLabel})`;
 
   if (items.length === 0) {
     tlAxisEl.innerHTML = "";
@@ -834,13 +850,14 @@ function renderTierList() {
       : "";
 
   tlAxisEl.innerHTML = `
-    <span class="tl-axis-title">Chart (Easiest ↑ · Hardest ↓)</span>
+    <span class="tl-axis-title">Chart (${dirLabel})</span>
     <div class="tl-axis-track">${tickLabelsHtml}</div>
     <span class="tl-axis-right">Median (± MAD / Std)</span>`;
 
   const denom = Math.max(1, items.length - 1);
   tlGraphEl.innerHTML = items
     .map((it, idx) => {
+      const cPrefix = it.c.chart_type === "singles" ? "S" : "D";
       const color = tierColor(idx / denom);
       const medX = pctOf(it.med);
       const madL = pctOf(it.med - it.mad);
@@ -859,7 +876,7 @@ function renderTierList() {
           ? `\nMy Pumbility: ${fmtNum(it.my.pumbility)} (${[it.my.grade, it.my.plate].filter(Boolean).join(" ") || "PB"})`
           : "";
       const tip =
-        `#${idx + 1} ${it.c.song_title} ${prefix}${it.c.level}\n` +
+        `#${idx + 1} ${it.c.song_title} ${cPrefix}${it.c.level}\n` +
         `Median: ${fmtNum(it.med)} | Avg: ${fmtNum(it.avg)}\n` +
         `MAD-σ: ±${fmtNum(it.mad)} | Std: ±${fmtNum(it.std)} (Var: ${(it.std * it.std).toFixed(1)})\n` +
         `Scores: ${it.c.score_count}` +
@@ -872,7 +889,7 @@ function renderTierList() {
             ${thumb}
             <span class="tl-song">${escapeHtml(it.c.song_title)}</span>
             ${riseTag(it.c.is_rise)}
-            <span class="badge tl-badge ${it.c.chart_type === "singles" ? "badge-singles" : "badge-doubles"}">${prefix}${it.c.level}</span>
+            <span class="badge tl-badge ${it.c.chart_type === "singles" ? "badge-singles" : "badge-doubles"}">${cPrefix}${it.c.level}</span>
           </div>
           <div class="tl-track">
             ${gridlinesHtml}
@@ -2098,11 +2115,7 @@ function wireEvents() {
   for (const btn of document.querySelectorAll(".tl-mode-tab")) {
     btn.addEventListener("click", () => {
       state.tlMode = btn.dataset.tlmode;
-      const allowed = state.availableLevels[state.tlMode] || [];
-      const fallback = state.tlMode === "doubles" ? 23 : 22;
-      state.tlLevels = new Set(allowed.includes(fallback) ? [fallback] : allowed.length ? [allowed[0]] : []);
-      state.tlLastLevel = state.tlLevels.size ? [...state.tlLevels][0] : null;
-      buildTierListPills();
+      updateTierListActivePills();
       renderTierList();
     });
   }

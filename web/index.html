@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PIU Phoenix 2 — Pumbility Chart List</title>
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=5" />
   </head>
   <body>
     <header class="header">
@@ -113,8 +113,9 @@ uv run piu-export</code></pre>
         <section class="controls" aria-label="Tier list controls">
           <div class="control-row">
             <div class="tabs" role="tablist" aria-label="Tier list mode">
+              <button type="button" class="tab tl-mode-tab active" data-tlmode="all">All</button>
               <button type="button" class="tab tl-mode-tab" data-tlmode="singles">Singles</button>
-              <button type="button" class="tab tl-mode-tab active" data-tlmode="doubles">Doubles</button>
+              <button type="button" class="tab tl-mode-tab" data-tlmode="doubles">Doubles</button>
             </div>
 
             <input
@@ -138,17 +139,20 @@ uv run piu-export</code></pre>
             <div class="sort-wrap">
               <label for="tl-sort">Order:</label>
               <select id="tl-sort">
-                <option value="median_mad">Median − MAD-σ (Default)</option>
-                <option value="median">Median Chart Pumbility</option>
-                <option value="avg_std">Avg − Std (Variance)</option>
+                <option value="median_asc">Median (Low → High)</option>
+                <option value="median_mad_asc">Median − MAD-σ (Low → High)</option>
+                <option value="median_desc">Median (High → Low)</option>
                 <option value="std_asc">Lowest Variance (Std)</option>
               </select>
             </div>
           </div>
 
           <div class="pills-row">
-            <div class="pill-group" id="tl-level-pills" aria-label="Select tier list level"></div>
-            <span class="pills-hint">Click level · Shift+click to combine</span>
+            <div class="level-pills" id="tl-level-pills" aria-label="Select tier list levels"></div>
+            <span class="pills-hint">
+              <span class="hint-desktop">Click to toggle · Shift+click for range</span>
+              <span class="hint-mobile">Tap levels to multi-select</span>
+            </span>
           </div>
         </section>
 
@@ -358,6 +362,6 @@ uv run piu-export</code></pre>
       </div>
     </dialog>
 
-    <script src="app.js?v=4"></script>
+    <script src="app.js?v=5"></script>
   </body>
 </html>
