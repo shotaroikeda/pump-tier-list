@@ -88,7 +88,7 @@ def test_gaussian_closeness_math(tmp_path: Path):
                 },
             ],
         )
-        for i, (peer_score, peer_pumb) in enumerate([(980_000, 340.0), (955_000, 320.0), (990_000, 350.0)]):
+        for i, (peer_score, peer_pumb) in enumerate([(980_000, 340.0), (950_000, 320.0), (990_000, 350.0)]):
             db.upsert_chart_with_scores(
                 conn,
                 {
@@ -111,7 +111,7 @@ def test_gaussian_closeness_math(tmp_path: Path):
                     ],
                 },
             )
-        # c0 passed (diff=0 -> 1.0), c1 non-pass (diff=15k -> e^-1); c2 unplayed
+        # c0 passed (diff=0 -> 1.0), c1 non-pass (diff=10k -> e^-0.5); c2 unplayed
         db.upsert_my_best_scores(
             conn,
             [
@@ -145,10 +145,10 @@ def test_gaussian_closeness_math(tmp_path: Path):
         res = cluster.compute_similar_players(conn, top_n=10)
         assert res["my_chart_count"] == 2
         assert res["total_players"] == 1
-        assert res["sigma"] == 15_000
+        assert res["sigma"] == 10_000
         assert res["shrinkage"] == 10
         assert len(res["similar"]) == 1
-        expected = round((1.0 + math.exp(-1.0)) / (2 + 10), 3)
+        expected = round((1.0 + math.exp(-0.5)) / (2 + 10), 3)
         assert res["similar"][0]["similarity"] == expected
         assert res["similar"][0]["shared_charts"] == 2
         assert res["candidates"] == [["PEER#0002", 90, 17100.0, expected, 2, 1, 2]]

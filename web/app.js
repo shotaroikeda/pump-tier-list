@@ -807,7 +807,7 @@ function renderSimilarSection() {
 
   clusterMetaEl.textContent =
     cl.my_chart_count
-      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores vs ${fmtInt(cl.total_players)} players (σ=${cl.sigma ? `${cl.sigma / 1000}k` : "15k"}, m=${cl.shrinkage ?? 10})`
+      ? `${fmtInt(cl.my_chart_count)} of your Lv.20+ scores vs ${fmtInt(cl.total_players)} players (σ=${cl.sigma ? `${cl.sigma / 1000}k` : "10k"}, m=${cl.shrinkage ?? 10})`
       : "";
 
   const similar = getFilteredSimilar();

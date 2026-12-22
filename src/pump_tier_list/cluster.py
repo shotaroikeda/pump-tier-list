@@ -6,7 +6,7 @@ import math
 from collections import defaultdict
 from typing import Optional
 
-DEFAULT_SIGMA = 15_000.0
+DEFAULT_SIGMA = 10_000.0
 DEFAULT_SHRINKAGE = 10
 
 
@@ -183,7 +183,7 @@ def compute_similar_players(
             "candidates": [],
         }
 
-    inv_sigma_sq = 1.0 / (sigma * sigma)
+    inv_two_sigma_sq = 1.0 / (2.0 * sigma * sigma)
     ranked = []
     candidates = []
 
@@ -195,7 +195,7 @@ def compute_similar_players(
             sim_val = 0.0
         else:
             k_sum = sum(
-                math.exp(-((peer_raw[cno] - my_vec_scores[cno]) ** 2) * inv_sigma_sq)
+                math.exp(-((peer_raw[cno] - my_vec_scores[cno]) ** 2) * inv_two_sigma_sq)
                 for cno in shared_nos
             )
             sim_val = round(k_sum / (n_shared + shrinkage), 3)
